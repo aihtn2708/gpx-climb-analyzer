@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPX Climb Analyzer — phân tích đoạn dốc</title>
+  <meta name="description" content="Read a GPX file, detect and rank climbs, and export a climb poster. Runs fully in your browser.">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 40 24" class="logo" aria-hidden="true"><path d="M0 22 L10 14 L15 17 L25 4 L32 10 L40 2" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>GPX Climb Analyzer</h1>
+        <p>Phân tích đoạn dốc từ file GPX · Climb segmentation from GPX</p>
+      </div>
+    </div>
+    <div class="actions">
+      <label class="btn primary">
+        <input type="file" id="fileInput" accept=".gpx,application/gpx+xml,text/xml" hidden>
+        Mở file GPX
+      </label>
+      <button class="btn" id="demoBtn" title="55km – Prenn Trail Summit 2026">Dùng file mẫu (Prenn 55K)</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="dropZone" class="dropzone">
+      <div>
+        <strong>Kéo &amp; thả file .gpx vào đây</strong>
+        <span>Drag &amp; drop a .gpx file · Mọi xử lý diễn ra trên máy bạn, không tải lên server.</span>
+      </div>
+    </section>
+
+    <div id="status" class="status" hidden></div>
+
+    <section id="results" hidden>
+      <div class="summary" id="summary"></div>
+
+      <details class="panel settings">
+        <summary>Thiết lập phân tích · Analysis settings</summary>
+        <div class="grid-settings">
+          <label>Bước lấy mẫu (m)<input type="number" id="optStep" min="2" max="50" step="1" value="10"></label>
+          <label>Làm mượt độ cao (m)<input type="number" id="optSmooth" min="0" max="500" step="10" value="60"></label>
+          <label>Ngưỡng đảo chiều (m)<input type="number" id="optTol" min="2" max="100" step="1" value="10"></label>
+          <label>Leo tối thiểu (m)<input type="number" id="optMinGain" min="5" max="2000" step="5" value="50"></label>
+          <label>Dốc TB tối thiểu (%)<input type="number" id="optMinGrade" min="0" max="50" step="0.5" value="3"></label>
+          <label class="check"><input type="checkbox" id="optDescents"> Hiện cả đoạn đổ dốc</label>
+        </div>
+        <div class="row">
+          <button class="btn" id="reanalyzeBtn">Phân tích lại</button>
+          <button class="btn" id="demBtn" title="Lấy độ cao từ mô hình số độ cao Copernicus GLO-90 qua Open-Meteo (cần internet)">Lấy độ cao từ DEM (Open-Meteo)</button>
+          <span class="hint" id="eleSource"></span>
+        </div>
+      </details>
+
+      <div class="two-col">
+        <div class="panel map-panel"><div id="map"></div></div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Hồ sơ độ cao · Elevation profile</h2>
+            <div class="legend" id="legend"></div>
+          </div>
+          <div class="profile-wrap">
+            <canvas id="profileCanvas"></canvas>
+            <div id="profileTip" class="tip" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Các đoạn dốc · Segments</h2>
+          <div class="row">
+            <label class="inline">Xếp theo
+              <select id="sortBy">
+                <option value="fiets">Độ khó (FIETS)</option>
+                <option value="avg">Dốc trung bình</option>
+                <option value="max1k">Dốc nhất 1 km</option>
+                <option value="max100">Dốc nhất 100 m</option>
+                <option value="gain">Độ cao leo</option>
+                <option value="start">Vị trí (km)</option>
+              </select>
+            </label>
+            <button class="btn small" id="csvBtn">Xuất CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="segTable"></table></div>
+      </div>
+
+      <div class="panel poster-panel">
+        <div class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2></div>
+        <div class="poster-layout">
+          <div class="poster-preview"><canvas id="posterCanvas"></canvas></div>
+          <form class="poster-form" id="posterForm" onsubmit="return false">
+            <fieldset>
+              <legend>Đoạn</legend>
+              <label>Chọn đoạn<select id="segSelect"></select></label>
+              <div class="pair">
+                <label>Từ km<input type="number" id="customFrom" step="0.01" min="0"></label>
+                <label>Đến km<input type="number" id="customTo" step="0.01" min="0"></label>
+              </div>
+              <button class="btn small" id="customBtn" type="button">Dùng đoạn tự chọn</button>
+            </fieldset>
+            <fieldset>
+              <legend>Nội dung</legend>
+              <label>Ngôn ngữ
+                <select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+              </label>
+              <label>Dòng tiêu đề<input type="text" id="txtTitle"></label>
+              <label>Tiêu đề lớn<input type="text" id="txtHeading"></label>
+              <label>Mô tả<textarea id="txtSubtitle" rows="3"></textarea></label>
+              <button class="btn small" id="resetTextBtn" type="button">Tạo lại nội dung tự động</button>
+            </fieldset>
+            <fieldset>
+              <legend>Hình ảnh</legend>
+              <label>Ảnh nền<input type="file" id="bgInput" accept="image/*"></label>
+              <label>Độ tối ảnh nền<input type="range" id="dim" min="0" max="0.9" step="0.05" value="0.45"></label>
+              <div class="pair">
+                <label>Kích thước
+                  <select id="size">
+                    <option value="1620x1620">Vuông 1620</option>
+                    <option value="1080x1080">Vuông 1080</option>
+                    <option value="1080x1350">Dọc 4:5</option>
+                    <option value="1080x1920">Story 9:16</option>
+                  </select>
+                </label>
+                <label>Cửa sổ dốc nhất
+                  <select id="windowM">
+                    <option value="auto">Tự động</option>
+                    <option value="200">200 m</option>
+                    <option value="500">500 m</option>
+                    <option value="1000">1 km</option>
+                    <option value="2000">2 km</option>
+                  </select>
+                </label>
+              </div>
+              <div class="pair">
+                <label>Màu nhấn<input type="color" id="accent" value="#d7f23a"></label>
+                <label class="check"><input type="checkbox" id="showMap" checked> Bản đồ nhỏ</label>
+              </div>
+            </fieldset>
+            <button class="btn primary wide" id="downloadBtn" type="button">Tải PNG</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Chạy hoàn toàn trên trình duyệt · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · DEM: Copernicus GLO-90 via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
+  </footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/analysis.js"></script>
+  <script src="js/poster.js"></script>
+  <script src="js/sample-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
