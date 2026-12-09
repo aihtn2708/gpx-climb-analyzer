@@ -65,35 +65,10 @@ All of the analysis is in `src/core`. It is plain JavaScript with **no dependenc
 
 ### Modules
 
-```mermaid
-flowchart LR
-  subgraph IN["Input"]
-    GPXT[/"GPX text"/]
-    DEMAPI[("Open-Meteo<br/>elevation API")]
-  end
-  subgraph CORE["src/core"]
-    direction LR
-    gpx["gpx.js<br/>parseGPX"]
-    dem["dem.js<br/>fetchDemElevation"]
-    analyze["analyze.js<br/>analyze · DEFAULT_OPTIONS"]
-    profile["profile.js<br/>buildTrack · resample · smooth"]
-    segments["segments.js<br/>turningPoints · mergeLegs · trimLeg"]
-    stats["stats.js<br/>segmentStats · steepestWindow · FIETS"]
-    waypoints["waypoints.js<br/>projectWaypoints"]
-    grades["grades.js<br/>gradeClass · gradeBins"]
-    geo["geo.js<br/>haversine"]
-  end
-  OUT[["Analysis object"]]
+<p align="center"><a href="diagrams/backend-modules.md"><img src="diagrams/backend-modules.svg" width="680" alt="Import graph of src/core"></a></p>
 
-  GPXT --> gpx --> analyze
-  DEMAPI -.-> dem -. "points with DEM elevation" .-> analyze
-  analyze --> profile & segments & waypoints
-  dem --> profile
-  segments --> stats
-  profile --> geo
-  waypoints --> geo
-  analyze --> OUT
-```
+Arrows are the real `import` statements, from importer to imported module. `index.js` is the public API, and `stats.js`, `gpx.js`, `geo.js` and `grades.js` import nothing. There are no circular dependencies. Only `dem.js` does I/O.
+
 
 | Module | Responsibility | Main exports |
 |---|---|---|
@@ -109,22 +84,10 @@ flowchart LR
 
 ### Pipeline: GPX → ranked segments
 
-```mermaid
-flowchart TD
-  A["GPX text"] -->|"parseGPX"| B["Raw points {lat, lon, ele}<br/>+ named waypoints"]
-  B -->|"buildTrack<br/>haversine distance, drop duplicates"| C["Track with cumulative distance"]
-  C -->|"fillElevation + resample<br/>even 10 m grid"| D["Profile arrays<br/>lat · lon · ele · dist"]
-  D -->|"smooth<br/>60 m moving average"| E["eleSmooth"]
-  E -->|"turningPoints<br/>reversal ≥ 10 m"| F["Alternating lows / highs"]
-  F -->|"rising legs"| G["Candidate climbs"]
-  G -->|"mergeLegs<br/>dip < 20% of smaller gain"| H["Merged climbs"]
-  H -->|"trimLeg<br/>cut flat lead-in / run-out (< 2%)"| I["Trimmed climbs"]
-  I -->|"segmentStats<br/>gain, avg grade, steepest 100 m / 500 m / 1 km,<br/>FIETS, category"| J["Segments"]
-  J -->|"filter: gain ≥ 50 m, avg ≥ 3%<br/>rankByFiets"| K["Ranked climbs"]
-  E -->|"same steps on −elevation"| L["Ranked descents"]
-  B -->|"projectWaypoints<br/>snap to course (≤ 300 m)"| M["Checkpoints with km"]
-  K & L & M --> N[["Analysis object"]]
-```
+<p align="center"><a href="diagrams/backend-pipeline.md"><img src="diagrams/backend-pipeline.svg" width="680" alt="Data at each step of the pipeline, following the km 19–22 climb"></a></p>
+
+Each box is the data after a step: its shape and the Prenn numbers. The yellow notes follow the km 19–22 climb from the race poster through every stage.
+
 
 What each stage produces for the Prenn 55K sample:
 

@@ -1,0 +1,116 @@
+// GPX Climb Analyzer — data pipeline: what the data looks like after each step
+// Render: dot -Tpng -Gdpi=110 backend-pipeline.dot -o backend-pipeline.png
+digraph pipeline {
+  graph [rankdir=TB, newrank=true, fontname="Helvetica", fontsize=20, labelloc=t, pad=0.3,
+         nodesep=0.5, ranksep=0.32, splines=spline,
+         label=<<b>Pipeline — GPX → ranked segments (data view)</b><br/><font point-size="13" color="#555555">boxes = data after each step · arrows = operation (function, default parameter) · numbers from the Prenn 55K sample</font><br/> >];
+  node [shape=plain, fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10, color="#555555", fontcolor="#333333", arrowsize=0.75];
+
+  // helper: a data box = title row + type row + Prenn row
+  d0 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dbeafe" color="#2563eb" style="rounded">
+      <tr><td><b>GPX XML text</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">string</font></td></tr>
+      <tr><td><font point-size="10">1.96 MB · 18,101 &lt;trkpt&gt; · 7 &lt;wpt&gt;</font></td></tr></table>>];
+
+  d1 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#f1f5f9" color="#64748b" style="rounded">
+      <tr><td><b>Gpx</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{ name, points: {lat, lon, ele|null}[], waypoints: {lat, lon, name}[] }</font></td></tr>
+      <tr><td><font point-size="10">18,101 points (0 missing ele) · 6 named waypoints</font></td></tr></table>>];
+
+  d2 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dcfce7" color="#16a34a" style="rounded">
+      <tr><td><b>Track</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{lat, lon, ele, d}[]  · d = cumulative metres</font></td></tr>
+      <tr><td><font point-size="10">18,061 points (40 duplicates dropped) · 52.35 km</font></td></tr></table>>];
+
+  d3 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dcfce7" color="#16a34a" style="rounded">
+      <tr><td><b>Profile grid</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">lat · lon · ele · dist : Float64Array  · index i ⇔ i × 10 m</font></td></tr>
+      <tr><td><font point-size="10">5,236 points · raw ascent +2,424 m</font></td></tr></table>>];
+
+  d4 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dcfce7" color="#16a34a" style="rounded">
+      <tr><td><b>eleSmooth</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">Float64Array (same length)</font></td></tr>
+      <tr><td><font point-size="10">ascent +2,318 m (106 m of noise removed)</font></td></tr></table>>];
+
+  d5 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ffedd5" color="#ea580c" style="rounded">
+      <tr><td><b>Turning points</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">int[] · alternating low / high indices</font></td></tr>
+      <tr><td><font point-size="10">49</font></td></tr></table>>];
+
+  d6 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ffedd5" color="#ea580c" style="rounded">
+      <tr><td><b>Legs</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{i0, i1}[] · each low → high pair</font></td></tr>
+      <tr><td><font point-size="10">24 rising</font></td></tr></table>>];
+
+  d7 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ffedd5" color="#ea580c" style="rounded">
+      <tr><td><b>Merged legs</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{i0, i1}[]</font></td></tr>
+      <tr><td><font point-size="10">24 (no dip on this course is small enough to merge)</font></td></tr></table>>];
+
+  d8 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ffedd5" color="#ea580c" style="rounded">
+      <tr><td><b>Trimmed legs</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{i0, i1}[] · flat lead-in / run-out removed</font></td></tr>
+      <tr><td><font point-size="10">24</font></td></tr></table>>];
+
+  d9 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ede9fe" color="#7c3aed" style="rounded">
+      <tr><td><b>Segment[]</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">i0, i1, startKm, endKm, lengthKm, gainAbs, avgGrade,<br/>max100 / max500 / max1k: Window, fiets, category</font></td></tr>
+      <tr><td><font point-size="10">24</font></td></tr></table>>];
+
+  d10 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#ffedd5" color="#ea580c" style="rounded">
+      <tr><td><b>Ranked segments</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">Segment[] + type + rank (1 = highest FIETS)</font></td></tr>
+      <tr><td><font point-size="10"><b>12 climbs</b> (12 dropped: gain &lt; 50 m) · <b>12 descents</b></font></td></tr></table>>];
+
+  w1 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#f1f5f9" color="#64748b" style="rounded">
+      <tr><td><b>Checkpoints</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{name, km, offTrackM}[] · sorted by km</font></td></tr>
+      <tr><td><font point-size="10">6 snapped · max 3.9 m off course</font></td></tr></table>>];
+
+  d11 [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="5" bgcolor="#dbeafe" color="#2563eb" style="rounded">
+      <tr><td><b>Analysis</b></td></tr>
+      <tr><td><font point-size="9" color="#475569">{ name, totalKm, ascent, descent, minEle, maxEle,<br/>profile, climbs, descents, waypoints, options }</font></td></tr>
+      <tr><td><font point-size="10">52.35 km · +2,318 / −2,310 m · 1,089–1,574 m · ≈ 205 KB of arrays</font></td></tr></table>>];
+
+  // ── main chain ───────────────────────────────────────────────
+  d0 -> d1  [label="  parseGPX · regex over <trkpt>/<rtept>/<wpt>"];
+  d1 -> d2  [label="  buildTrack · haversine, drop steps < 1 cm"];
+  d2 -> d3  [label="  fillElevation + resample · step = 10 m"];
+  d3 -> d4  [label="  smooth · 60 m centred moving average"];
+  d4 -> d5  [label="  turningPoints · reversal ≥ 10 m"];
+  d5 -> d6  [label="  keep rising pairs"];
+  d6 -> d7  [label="  mergeLegs · dip ≤ max(10 m, 20% of smaller gain)"];
+  d7 -> d8  [label="  trimLeg · tailGrade = 2%"];
+  d8 -> d9  [label="  segmentStats per leg"];
+  d9 -> d10 [label="  filter gain ≥ 50 m, |avg| ≥ 3% · rankByFiets"];
+  d10 -> d11;
+  d1 -> w1  [style=dashed, label="  waypoints"];
+  d4 -> w1  [style=dashed, label="  projectWaypoints · ≤ 300 m"];
+  w1 -> d11 [style=dashed];
+  d4 -> d10 [style=dotted, color="#ea580c", fontcolor="#c2410c", constraint=false,
+             label="  descents: same steps on −eleSmooth  "];
+
+  // ── follow one climb (yellow notes) ──────────────────────────
+  node [shape=note, style=filled, fillcolor="#fef9c3", color="#ca8a04", fontsize=10, margin="0.12,0.06"];
+  edge [style=dotted, color="#ca8a04", arrowhead=none];
+  n0 [label=<<b>Follow the km 19–22 climb</b><br/>(the race poster's “đoạn gắt nhất”)>];
+  n6 [label="leg  km 18.09 → 21.84\n1,096 → 1,432 m\n(starts at CP C2)"];
+  n7 [label="unchanged: a single leg"];
+  n8 [label="km 19.08 → 21.81\n0.99 km flat lead-in after CP C2 cut\n(race poster: 19.09)"];
+  n9 [label="2.73 km · +330 m · avg 12.1%\nsteepest 100 m 23% · 1 km 18.2% from km 20.64\nFIETS 4.00 · Cat 2"];
+  n10 [label="rank #2 of 12 climbs"];
+  nw [label="CP C2 @ km 18.19 (2.5 m off course)\n→ “Gần 1 km sau khi rời khỏi CP C2”"];
+
+  d5 -> n0 [style=invis];
+  d6 -> n6; d7 -> n7; d8 -> n8; d9 -> n9; d10 -> n10; w1 -> nw;
+  n0 -> n6 -> n7 -> n8 -> n9 -> n10 [style=invis];
+
+  {rank=same; d5; n0}
+  {rank=same; d6; n6}
+  {rank=same; d7; n7}
+  {rank=same; d8; n8}
+  {rank=same; d9; n9}
+  {rank=same; d10; n10}
+  {rank=same; w1; d4}
+}
