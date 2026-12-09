@@ -23,6 +23,10 @@ Everything runs **in the browser** — no server, no build step, no upload. Work
 
 Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, starts ~1 km after CP C2, steepest 1 km ≈ 18 %). To reproduce the poster's exact range, type **Từ km 19.09 → Đến km 21.67**.
 
+## Contents
+
+[Features](#features) · [Run locally](#run-locally) · [Publish on GitHub Pages](#publish-on-github-pages) · [Architecture & data flow](#architecture--data-flow) · [Climb detection](#how-the-climb-detection-works) · [Project structure](#project-structure)
+
 ## Features
 
 - **GPX parsing**: tracks (`trkpt`) or routes (`rtept`), waypoints (`wpt`) used as checkpoints (CP C1, CP C2…)
@@ -59,6 +63,177 @@ npm run climbs -- course.gpx --descents    # include descents
 
 This repo deploys with the workflow in `.github/workflows/pages.yml` on every push to `main`.
 For a fork: **Settings → Pages → Build and deployment → Source: GitHub Actions**, then push — it goes live at `https://<user>.github.io/<repo>/`.
+
+## Architecture & data flow
+
+The app is a static site with three layers. **Data sources** go into a **pure analysis engine** (`src/core`, no DOM, also runs in Node). The engine's result is shown by **UI components** that share one small store and render the **visualizations and exports**.
+
+```mermaid
+flowchart TB
+  subgraph SRC["① Data sources"]
+    direction LR
+    GPX["GPX file<br/>(upload / drag-drop)"]
+    SAMPLE["samples/*.gpx<br/>(fetch)"]
+    DEM[("Open-Meteo API<br/>Copernicus DEM 90 m")]
+  end
+
+  subgraph CORE["② src/core — analysis engine (pure JS, also runs in Node)"]
+    direction LR
+    PARSE["gpx.js<br/>parseGPX()"] -- "points · waypoints · name" --> ANALYZE["analyze.js<br/>analyze(gpx, options)"]
+  end
+
+  subgraph APP["③ src/main.js — app state"]
+    direction LR
+    SET["settings.js<br/>options form"]
+    STORE{{"store<br/>analysis · segs · selected"}}
+  end
+
+  subgraph VIS["④ src/ui + src/poster — visualization & export"]
+    direction LR
+    SUM["Summary<br/>cards"]
+    MAP["map-view.js<br/>Leaflet map"]
+    CHART["profile-chart.js<br/>course profile"]
+    TABLE["segment-table.js<br/>ranked table"]
+    POSTER["poster/render.js<br/>poster canvas"]
+  end
+
+  TILES[("OpenTopoMap / OSM tiles")]
+  CSV[/"CSV export"/]
+  PNG[/"PNG poster"/]
+
+  GPX & SAMPLE --> PARSE
+  DEM -. "replace elevation (optional)" .-> ANALYZE
+  SET -- options --> ANALYZE
+  ANALYZE -- "Analysis object" --> STORE
+  STORE --> SUM & MAP & CHART & TABLE & POSTER
+  MAP & CHART & TABLE -. "select segment" .-> STORE
+  TILES -.-> MAP
+  TABLE --> CSV
+  POSTER --> PNG
+```
+
+### Processing pipeline (GPX → segments)
+
+Each step is one function in `src/core`. The counts on the right are from the Prenn 55K sample.
+
+```mermaid
+flowchart TD
+  A["GPX text"] -->|"gpx.js · parseGPX"| B["Raw points {lat, lon, ele}<br/>+ named waypoints"]
+  B -->|"profile.js · buildTrack<br/>haversine distance, drop duplicates"| C["Track with cumulative distance"]
+  C -->|"profile.js · fillElevation + resample<br/>even 10 m grid"| D["Profile arrays<br/>lat · lon · ele · dist"]
+  D -->|"profile.js · smooth<br/>60 m moving average"| E["eleSmooth"]
+  E -->|"segments.js · turningPoints<br/>reversal ≥ 10 m"| F["Alternating lows / highs"]
+  F -->|"rising legs"| G["Candidate climbs"]
+  G -->|"segments.js · mergeLegs<br/>dip < 20% of smaller gain"| H["Merged climbs"]
+  H -->|"segments.js · trimLeg<br/>cut flat lead-in / run-out (< 2%)"| I["Trimmed climbs"]
+  I -->|"stats.js · segmentStats<br/>gain, avg grade, steepest 100 m / 500 m / 1 km,<br/>FIETS, category"| J["Segments"]
+  J -->|"filter: gain ≥ 50 m, avg ≥ 3%<br/>segments.js · rankByFiets"| K["Ranked climbs"]
+  E -->|"same steps on −elevation"| L["Ranked descents"]
+  B -->|"waypoints.js · projectWaypoints<br/>snap to course (≤ 300 m)"| M["Checkpoints with km"]
+  K & L & M --> N[["Analysis object"]]
+```
+
+| Stage | Prenn 55K sample |
+|---|---|
+| Raw track points / named waypoints | 18,101 / 6 |
+| 10 m profile grid | 5,236 points (52.35 km) |
+| Turning points → rising legs | 49 → 24 |
+| Kept after min-gain / min-grade filter | **12 climbs**, 12 descents |
+| Checkpoints snapped to the course | 6 (CP L1 … CP16) |
+
+### Interaction flow (UI ↔ store)
+
+Components never call each other directly. They write to the store (`ui/store.js`), and every component that listens to that key redraws.
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant M as main.js
+  participant C as core.analyze()
+  participant S as store
+  participant V as Map · Chart · Table
+  participant P as PosterPanel
+
+  U->>M: open GPX / Dùng file mẫu
+  M->>C: parseGPX(text) → analyze(gpx, readOptions())
+  C-->>M: Analysis {profile, climbs, descents, waypoints}
+  M->>S: set({analysis, segs})
+  S-->>V: 'segs' → render summary, map, chart, table
+  M->>S: set({selected: top-ranked climb})
+  S-->>V: 'selected' → highlight band / route / row
+  S-->>P: 'selected' → defaultTexts() + renderPoster()
+  U->>V: click a climb (map, chart or table)
+  V->>S: set({selected: segment})
+  U->>P: edit text · photo · size · language
+  P->>P: renderPoster() (once per animation frame)
+  U->>P: Tải PNG → canvas.toBlob()
+```
+
+### Data model
+
+```mermaid
+classDiagram
+  class Analysis {
+    name: string
+    totalKm, ascent, descent, minEle, maxEle
+    hasElevation: boolean
+    profile: Profile
+    climbs: Segment[]
+    descents: Segment[]
+    waypoints: Checkpoint[]
+    options
+  }
+  class Profile {
+    lat, lon, ele, eleSmooth, dist: Float64Array
+    step: number, metres
+    total: number, metres
+  }
+  class Segment {
+    type: climb | descent
+    rank: number
+    i0, i1: grid indices
+    startKm, endKm, lengthKm
+    startEle, endEle, gainAbs, avgGrade
+    max100, max500, max1k: Window
+    fiets, category
+  }
+  class Window {
+    lengthM, grade
+    startKm, endKm, i0, i1
+  }
+  class Checkpoint {
+    name, km, offTrackM
+  }
+  Analysis --> Profile
+  Analysis --> "*" Segment
+  Analysis --> "*" Checkpoint
+  Segment --> Window
+```
+
+Segments store **indices into the profile grid** (`i0`, `i1`) rather than copies of the data. The map, the charts and the poster all read the same `profile` arrays, so they always agree.
+
+### Poster rendering (`src/poster/render.js`)
+
+`renderPoster(canvas, analysis, segment, options)` draws on a 1000-unit grid (`u = width / 1000`), so every size from 1080 × 1080 to 1080 × 1920 uses the same layout. It paints these layers in order:
+
+```mermaid
+flowchart LR
+  subgraph BG["Backdrop"]
+    direction TB
+    L1["1 Background<br/>photo · dim · gradient · grain"] --> L2["2 Frame lines"]
+  end
+  subgraph TOP["Text block"]
+    direction TB
+    L3["3 Header<br/>title · KM a–b · description"] --> L4["4 Stats<br/>length · gain · avg · steepest 100 m"] --> L5["5 Mini map<br/>course + segment"]
+  end
+  subgraph PROF["Profile"]
+    direction TB
+    L6["6 Grade bars + white line"] --> L7["7 Steepest-window bracket"] --> L8["8 Elevation + km labels"]
+  end
+  BG --> TOP --> PROF
+```
+
+The description text comes from `poster/texts.js`. It finds the last checkpoint before the segment and writes, for example, “Gần 1 km sau khi rời khỏi CP C2, cung đường đi lên 330 m chỉ trong 2.73 km.” The same text is also available in English.
 
 ## How the climb detection works
 
