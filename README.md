@@ -156,44 +156,7 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 
 ### Data model
 
-```mermaid
-classDiagram
-  class Analysis {
-    name: string
-    totalKm, ascent, descent, minEle, maxEle
-    hasElevation: boolean
-    profile: Profile
-    climbs: Segment[]
-    descents: Segment[]
-    waypoints: Checkpoint[]
-    options
-  }
-  class Profile {
-    lat, lon, ele, eleSmooth, dist: Float64Array
-    step: number, metres
-    total: number, metres
-  }
-  class Segment {
-    type: climb | descent
-    rank: number
-    i0, i1: grid indices
-    startKm, endKm, lengthKm
-    startEle, endEle, gainAbs, avgGrade
-    max100, max500, max1k: Window
-    fiets, category
-  }
-  class Window {
-    lengthM, grade
-    startKm, endKm, i0, i1
-  }
-  class Checkpoint {
-    name, km, offTrackM
-  }
-  Analysis --> Profile
-  Analysis --> "*" Segment
-  Analysis --> "*" Checkpoint
-  Segment --> Window
-```
+<p align="center"><a href="diagrams/backend-data-model.md"><img src="diagrams/backend-data-model.svg" width="680" alt="Entity-relationship diagram of the backend data model"></a></p>
 
 Segments store **indices into the profile arrays** (`i0`, `i1`) rather than copies of the data. Anything that consumes a segment (map, chart, poster, CSV) reads the same `profile`, so they always agree. The arrays are `Float64Array`, which keeps memory flat: about 200 KB for a 50 km course.
 

@@ -1,0 +1,143 @@
+// GPX Climb Analyzer — data model as an ERD (crow's-foot notation)
+// Render: dot -Tpng -Gdpi=110 backend-data-model.dot -o backend-data-model.png
+digraph erd {
+  graph [rankdir=TB, newrank=true, fontname="Helvetica", fontsize=20, labelloc=t, pad=0.3,
+         nodesep=0.4, ranksep=0.6, splines=spline,
+         label=<<b>Data model — entity-relationship diagram</b><br/><font point-size="13" color="#555555">parseGPX() input on top · analyze() result below · crow's-foot cardinality · (n) = Prenn 55K sample</font><br/> >];
+  node [shape=plain, fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10, color="#475569", fontcolor="#334155", dir=both, arrowsize=0.9, penwidth=1.2];
+
+  // ══ input: parseGPX() ═════════════════════════════════════════
+  subgraph cluster_input {
+    label=<<b>Input</b>  <font point-size="10">parseGPX(text) → Gpx</font>>; style="rounded,dashed"; color="#94a3b8"; fontcolor="#475569"; fontsize=12;
+
+    Gpx [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#64748b">
+      <tr><td colspan="3" bgcolor="#64748b"><font color="white"><b>Gpx</b></font></td></tr>
+      <tr><td></td><td align="left">name</td><td align="left"><font color="#64748b">string</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">(1 per file)</font></td></tr></table>>];
+
+    GpxPoint [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#64748b">
+      <tr><td colspan="3" bgcolor="#64748b"><font color="white"><b>GpxPoint</b></font></td></tr>
+      <tr><td></td><td align="left">lat</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">lon</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">ele</td><td align="left"><font color="#64748b">number | null</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">&lt;trkpt&gt; or &lt;rtept&gt; · (18,101)</font></td></tr></table>>];
+
+    GpxWaypoint [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#64748b">
+      <tr><td colspan="3" bgcolor="#64748b"><font color="white"><b>GpxWaypoint</b></font></td></tr>
+      <tr><td></td><td align="left">lat</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">lon</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">name</td><td align="left"><font color="#64748b">string (non-empty)</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">named &lt;wpt&gt; · (6)</font></td></tr></table>>];
+  }
+
+  // ══ result: analyze() ═════════════════════════════════════════
+  subgraph cluster_result {
+    label=<<b>Result</b>  <font point-size="10">analyze(gpx, options) → Analysis</font>>; style="rounded"; color="#2563eb"; fontcolor="#1e40af"; fontsize=12;
+
+    Analysis [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#ca8a04">
+      <tr><td colspan="3" bgcolor="#ca8a04"><font color="white"><b>Analysis</b></font></td></tr>
+      <tr><td></td><td align="left">name</td><td align="left"><font color="#64748b">string</font></td></tr>
+      <tr><td></td><td align="left">hasElevation</td><td align="left"><font color="#64748b">boolean</font></td></tr>
+      <tr><td></td><td align="left">totalKm</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">ascent · descent</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td></td><td align="left">minEle · maxEle</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">root object · 1 per run</font></td></tr></table>>];
+
+    Options [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#ca8a04">
+      <tr><td colspan="3" bgcolor="#fde68a"><b>Options</b></td></tr>
+      <tr><td></td><td align="left">step</td><td align="left"><font color="#64748b">10 m</font></td></tr>
+      <tr><td></td><td align="left">smoothM</td><td align="left"><font color="#64748b">60 m</font></td></tr>
+      <tr><td></td><td align="left">tol</td><td align="left"><font color="#64748b">10 m</font></td></tr>
+      <tr><td></td><td align="left">minGain · minGrade</td><td align="left"><font color="#64748b">50 m · 3 %</font></td></tr>
+      <tr><td></td><td align="left">mergeRatio</td><td align="left"><font color="#64748b">0.2</font></td></tr>
+      <tr><td></td><td align="left">tailGrade · trimM</td><td align="left"><font color="#64748b">2 % · 2 m</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">DEFAULT_OPTIONS + overrides</font></td></tr></table>>];
+
+    Profile [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#16a34a">
+      <tr><td colspan="3" bgcolor="#16a34a"><font color="white"><b>Profile</b></font></td></tr>
+      <tr><td></td><td align="left">step</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td></td><td align="left">total</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">stores its rows as parallel<br/>Float64Arrays (column-oriented)</font></td></tr></table>>];
+
+    GridPoint [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#16a34a">
+      <tr><td colspan="3" bgcolor="#16a34a"><font color="white"><b>GridPoint</b></font></td></tr>
+      <tr><td><font color="#b45309"><b>PK</b></font></td><td align="left"><u>i</u></td><td align="left"><font color="#64748b">int (array index)</font></td></tr>
+      <tr><td></td><td align="left">dist</td><td align="left"><font color="#64748b">= i × step (m)</font></td></tr>
+      <tr><td></td><td align="left">lat · lon</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">ele</td><td align="left"><font color="#64748b">resampled (m)</font></td></tr>
+      <tr><td></td><td align="left">eleSmooth</td><td align="left"><font color="#64748b">smoothed (m)</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">one row per 10 m · (5,236)</font></td></tr></table>>];
+
+    Segment [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#ea580c">
+      <tr><td colspan="3" bgcolor="#ea580c"><font color="white"><b>Segment</b></font></td></tr>
+      <tr><td><font color="#b45309"><b>PK</b></font></td><td align="left"><u>type, rank</u></td><td align="left"><font color="#64748b">climb|descent, 1…n</font></td></tr>
+      <tr><td><font color="#2563eb"><b>FK</b></font></td><td align="left">i0 → GridPoint</td><td align="left"><font color="#64748b">start index</font></td></tr>
+      <tr><td><font color="#2563eb"><b>FK</b></font></td><td align="left">i1 → GridPoint</td><td align="left"><font color="#64748b">end index</font></td></tr>
+      <tr><td></td><td align="left">startKm · endKm · lengthKm</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td></td><td align="left">startEle · endEle</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td></td><td align="left">minEle · maxEle</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td></td><td align="left">gain · loss · net · gainAbs</td><td align="left"><font color="#64748b">number (m)</font></td></tr>
+      <tr><td></td><td align="left">avgGrade</td><td align="left"><font color="#64748b">signed %</font></td></tr>
+      <tr><td></td><td align="left">fiets</td><td align="left"><font color="#64748b">gainAbs² / (10 · length m)</font></td></tr>
+      <tr><td></td><td align="left">catScore · category</td><td align="left"><font color="#64748b">Cat 4 … HC | —</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">(12 climbs + 12 descents)</font></td></tr></table>>];
+
+    Window [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#7c3aed">
+      <tr><td colspan="3" bgcolor="#7c3aed"><font color="white"><b>Window</b></font>  <font color="white" point-size="9">steepest stretch</font></td></tr>
+      <tr><td><font color="#b45309"><b>PK</b></font></td><td align="left"><u>segment, role</u></td><td align="left"><font color="#64748b">max100 | max500 | max1k</font></td></tr>
+      <tr><td><font color="#2563eb"><b>FK</b></font></td><td align="left">i0 → GridPoint</td><td align="left"><font color="#64748b">start index</font></td></tr>
+      <tr><td><font color="#2563eb"><b>FK</b></font></td><td align="left">i1 → GridPoint</td><td align="left"><font color="#64748b">= i0 + lengthM / step</font></td></tr>
+      <tr><td></td><td align="left">lengthM</td><td align="left"><font color="#64748b">100 | 500 | 1000</font></td></tr>
+      <tr><td></td><td align="left">grade</td><td align="left"><font color="#64748b">signed %</font></td></tr>
+      <tr><td></td><td align="left">startKm · endKm</td><td align="left"><font color="#64748b">number</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">null when the segment is shorter<br/>(7 of 12 Prenn climbs have no max1k)</font></td></tr></table>>];
+
+    Checkpoint [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#64748b">
+      <tr><td colspan="3" bgcolor="#94a3b8"><font color="white"><b>Checkpoint</b></font></td></tr>
+      <tr><td></td><td align="left">name</td><td align="left"><font color="#64748b">string</font></td></tr>
+      <tr><td></td><td align="left">km</td><td align="left"><font color="#64748b">= dist[i] / 1000</font></td></tr>
+      <tr><td></td><td align="left">offTrackM</td><td align="left"><font color="#64748b">≤ 300 m</font></td></tr>
+      <tr><td colspan="3" align="left"><font point-size="9" color="#64748b">sorted by km · (6)</font></td></tr></table>>];
+  }
+
+  // ══ relationships (arrowtail = parent side, arrowhead = child side) ══
+  Gpx      -> GpxPoint    [arrowtail=teetee, arrowhead=crowtee,  label="  points\n  1 : 2..*"];
+  Gpx      -> GpxWaypoint [arrowtail=teetee, arrowhead=crowodot, label="  waypoints\n  1 : 0..*"];
+  GpxPoint -> GridPoint   [arrowtail=crowtee, arrowhead=crowtee, style=dashed, color="#94a3b8", fontcolor="#64748b",
+                           label="  resampled into\n  (buildProfile)"];
+  GpxWaypoint -> Checkpoint [arrowtail=teetee, arrowhead=teeodot, style=dashed, color="#94a3b8", fontcolor="#64748b",
+                             label="  snapped to course\n  (dropped if > 300 m)"];
+  Gpx      -> Analysis    [arrowtail=teetee, arrowhead=teetee, style=dashed, color="#94a3b8", fontcolor="#64748b", label="  analyze()"];
+
+  Analysis -> Options    [arrowtail=teetee, arrowhead=teetee,  label="  options\n  1 : 1"];
+  Analysis -> Profile    [arrowtail=teetee, arrowhead=teetee,  label="  profile\n  1 : 1"];
+  Profile  -> GridPoint  [arrowtail=teetee, arrowhead=crowtee,  label="  rows\n  1 : 2..*"];
+  Analysis -> Segment    [arrowtail=teetee, arrowhead=crowodot, label="  climbs\n  1 : 0..*"];
+  Analysis -> Segment    [arrowtail=teetee, arrowhead=crowodot, label="  descents\n  1 : 0..*"];
+  Analysis -> Checkpoint [arrowtail=teetee, arrowhead=crowodot, label="  waypoints\n  1 : 0..*"];
+  Segment  -> Window     [arrowtail=teetee, arrowhead=crowodot, label="  max100 · max500 · max1k\n  1 : 0..3"];
+  Segment  -> GridPoint  [arrowtail=crowodot, arrowhead=teetee, color="#2563eb", fontcolor="#1d4ed8", label="  i0, i1\n  * : 1 each"];
+  Window   -> GridPoint  [arrowtail=crowodot, arrowhead=teetee, color="#2563eb", fontcolor="#1d4ed8", label="  i0, i1"];
+
+  // ── legend ───────────────────────────────────────────────────
+  legend [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#cbd5e1">
+    <tr><td colspan="2" align="left"><b>Notation</b></td></tr>
+    <tr><td align="left">┼──┼</td><td align="left"><font point-size="10">exactly one</font></td></tr>
+    <tr><td align="left">──○┼</td><td align="left"><font point-size="10">zero or one</font></td></tr>
+    <tr><td align="left">──┼&lt;</td><td align="left"><font point-size="10">one or many</font></td></tr>
+    <tr><td align="left">──○&lt;</td><td align="left"><font point-size="10">zero or many</font></td></tr>
+    <tr><td align="left"><font color="#2563eb">── blue</font></td><td align="left"><font point-size="10">index reference (FK)</font></td></tr>
+    <tr><td align="left"><font color="#94a3b8">- - grey</font></td><td align="left"><font point-size="10">derived by a pipeline step</font></td></tr>
+    <tr><td align="left"><font color="#b45309"><b>PK</b></font> / <font color="#2563eb"><b>FK</b></font></td><td align="left"><font point-size="10">logical keys (JS objects have no ids)</font></td></tr>
+  </table>>];
+
+  // vertical stacking: input on top, result below, legend at the bottom
+  GpxPoint -> Analysis [style=invis, dir=none];
+  GpxWaypoint -> Analysis [style=invis, dir=none];
+  GridPoint -> legend [style=invis, dir=none];
+  {rank=same; GpxPoint; GpxWaypoint}
+  {rank=same; Options; Profile; Segment}
+  {rank=same; Checkpoint; Window}
+  {rank=same; GridPoint}
+}
