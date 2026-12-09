@@ -1,0 +1,16 @@
+{
+  "name": "gpx-climb-analyzer",
+  "version": "1.1.0",
+  "description": "Read a GPX file, detect and rank climbs, and export a climb poster. Runs fully in the browser.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:aihtn2708/gpx-climb-analyzer",
+  "homepage": "https://aihtn2708.github.io/gpx-climb-analyzer/",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test tests/*.test.js",
+    "climbs": "node scripts/climbs.js"
+  }
+}

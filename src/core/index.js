@@ -1,0 +1,10 @@
+/** Public API of the analysis engine (browser + Node, no dependencies). */
+export { haversine } from './geo.js';
+export { parseGPX } from './gpx.js';
+export { buildTrack, fillElevation, resample, smooth, buildProfile, indexAtKm } from './profile.js';
+export { turningPoints, mergeLegs, trimLeg, detectSegments, rankByFiets } from './segments.js';
+export { segmentStats, segmentForRange, steepestWindow, climbCategory, fietsIndex } from './stats.js';
+export { GRADE_CLASSES, gradeClass, gradeColor, gradeBins } from './grades.js';
+export { projectWaypoints } from './waypoints.js';
+export { fetchDemElevation } from './dem.js';
+export { analyze, DEFAULT_OPTIONS } from './analyze.js';

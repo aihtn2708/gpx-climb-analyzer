@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node tests/test-analysis.js
+      - run: npm test
 
   deploy:
     needs: test
