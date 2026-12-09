@@ -6,5 +6,5 @@ export { turningPoints, mergeLegs, trimLeg, detectSegments, rankByFiets } from '
 export { segmentStats, segmentForRange, steepestWindow, climbCategory, fietsIndex } from './stats.js';
 export { GRADE_CLASSES, gradeClass, gradeColor, gradeBins } from './grades.js';
 export { projectWaypoints } from './waypoints.js';
-export { fetchDemElevation } from './dem.js';
+export { fetchDemElevation, demSpacing, DemRateLimitError, DEM_LIMITS } from './dem.js';
 export { analyze, DEFAULT_OPTIONS } from './analyze.js';

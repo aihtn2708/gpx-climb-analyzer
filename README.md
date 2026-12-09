@@ -79,7 +79,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `stats.js` | Numbers for any stretch of the profile | `segmentStats`, `steepestWindow`, `segmentForRange`, `fietsIndex`, `climbCategory` |
 | `waypoints.js` | Snap checkpoints onto the course → km position | `projectWaypoints` |
 | `grades.js` | Grade colour classes; split a stretch into same-colour bins (a helper for consumers such as charts, not part of `analyze()`) | `GRADE_CLASSES`, `gradeClass`, `gradeBins` |
-| `dem.js` | Replace elevation with Copernicus GLO-90 DEM (batches of 100 points, retries on HTTP 429) | `fetchDemElevation` |
+| `dem.js` | Replace elevation with Copernicus GLO-90 DEM, staying inside Open-Meteo's free tier: ≤ 500 points per course (≥ 90 m apart), paced to ≤ 600 points/min, waits out per-minute 429s, cached | `fetchDemElevation`, `DemRateLimitError` |
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 
 ### Pipeline: GPX → ranked segments
@@ -136,6 +136,12 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 **7. Filter and rank** (`detectSegments`, `rankByFiets`). Segments with gain below `minGain` or an average below `minGrade` are dropped. The rest are numbered 1…n by descending FIETS. Descents use the same code on the negated profile.
 
 **8. Checkpoints** (`projectWaypoints`). Each named waypoint is snapped to the nearest profile point: first a coarse pass, then a refine pass around the best match. Waypoints more than 300 m off the course, such as a `0,0` placeholder, are discarded. The result is `{name, km, offTrackM}`, which the poster uses for text like "Gần 1 km sau khi rời khỏi CP C2…".
+
+**DEM elevation** (`dem.js`, optional). Open-Meteo counts **every coordinate as one API call**. The free tier allows 600 per minute, 5,000 per hour and 10,000 per day for each IP. The module therefore:
+- samples at most 500 points, never closer than the DEM's own 90 m resolution (a 52 km course is about 500 points, 105 m apart);
+- paces requests so no more than 600 coordinates go out in any rolling minute;
+- on HTTP 429 reads Open-Meteo's `reason`. A per-minute limit is waited out with a countdown and retried. Hourly and daily limits stop immediately with a `DemRateLimitError`;
+- caches results in `localStorage`, so re-running costs no calls.
 
 **9. Grade bins** (`gradeBins`). These are used for colouring. The stretch is cut into bins of a fixed length, each bin is classified by grade (`<3 · 3–6 · 6–9 · 9–12 · 12–16 · ≥16 %`), and adjacent bins of the same class are merged. The palette is in `GRADE_CLASSES` in `src/core/grades.js`.
 

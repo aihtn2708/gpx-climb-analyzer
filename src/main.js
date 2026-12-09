@@ -1,5 +1,5 @@
 /** App entry point: wires the analysis engine to the UI components. */
-import { parseGPX, analyze, fetchDemElevation, segmentForRange } from './core/index.js';
+import { parseGPX, analyze, fetchDemElevation, segmentForRange, DemRateLimitError } from './core/index.js';
 import { $, esc, status, downloadBlob, fileStem } from './ui/dom.js';
 import { segmentLine } from './ui/format.js';
 import { createStore } from './ui/store.js';
@@ -98,16 +98,27 @@ async function loadSample() {
   }
 }
 
+const DEM_LIMIT_MSG = {
+  minute: 'Open-Meteo đang giới hạn 600 điểm/phút và vẫn bận sau khi chờ. Hãy thử lại sau 1–2 phút.',
+  hour: 'Đã dùng hết hạn mức miễn phí của Open-Meteo trong giờ này (5.000 điểm/giờ cho mỗi địa chỉ IP). Hãy thử lại sau.',
+  day: 'Đã dùng hết hạn mức miễn phí của Open-Meteo hôm nay (10.000 điểm/ngày cho mỗi địa chỉ IP). Hãy thử lại vào ngày mai, hoặc dùng độ cao có sẵn trong file GPX.',
+};
+
 async function useDem() {
   const btn = $('demBtn');
   btn.disabled = true;
   try {
-    const points = await fetchDemElevation(store.get().origPoints, 50,
-      p => { btn.textContent = `Đang tải DEM… ${Math.round(p * 100)}%`; });
+    const { points, spacingM, calls, cached } = await fetchDemElevation(store.get().origPoints, {
+      onProgress: p => { btn.textContent = `Đang tải DEM… ${Math.round(p * 100)}%`; },
+      onWait: s => { btn.textContent = s > 0 ? `Chờ giới hạn Open-Meteo… ${s} s` : 'Đang tải DEM…'; },
+    });
     store.set({ gpx: { ...store.get().gpx, points }, eleSource: 'dem' });
     run();
+    $('eleSource').textContent = `Độ cao: DEM Copernicus 90 m · ${points.length} điểm, cách ${Math.round(spacingM)} m · ` +
+      (cached ? 'lấy từ bộ nhớ đệm (0 lượt gọi API)' : `${calls} lượt gọi API`);
   } catch (err) {
-    status('Không lấy được độ cao DEM: ' + err.message, true);
+    status('Không lấy được độ cao DEM: ' +
+      (err instanceof DemRateLimitError ? DEM_LIMIT_MSG[err.scope] : err.message), true);
   } finally {
     btn.disabled = false;
     btn.textContent = DEM_LABEL;
