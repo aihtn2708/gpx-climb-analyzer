@@ -1,0 +1,106 @@
+// GPX Climb Analyzer — backend analysis engine (src/core)
+// Render: dot -Tpng backend-analysis-engine.dot -o backend-analysis-engine.png
+digraph backend {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=20, labelloc=t, nodesep=0.35, ranksep=0.42,
+         label=<<b>Backend — analysis engine (src/core)</b><br/><font point-size="13" color="#555555">GPX text → evenly sampled profile → climbs &amp; descents → Analysis object · numbers from the Prenn 55K sample</font><br/> >,
+         pad=0.3, newrank=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, fillcolor=white, color="#888888", margin="0.18,0.08"];
+  edge  [fontname="Helvetica", fontsize=10.5, color="#555555", fontcolor="#333333", arrowsize=0.8];
+
+  // ── inputs (blue = external data) ─────────────────────────────
+  gpxText [label=<<b>GPX text</b><br/><font point-size="10">file upload · samples/*.gpx</font>>, shape=note, fillcolor="#dbeafe", color="#2563eb"];
+  demApi  [label=<<b>Open-Meteo elevation API</b><br/><font point-size="10">Copernicus GLO-90 DEM, 90 m</font>>, shape=cylinder, fillcolor="#dbeafe", color="#2563eb"];
+
+  // ── parsing ──────────────────────────────────────────────────
+  subgraph cluster_gpx {
+    label=<<b>gpx.js</b>>; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8"; fontsize=12;
+    parse [label=<<b>parseGPX(text)</b><br/><font point-size="10">regex parser: &lt;trkpt&gt;, fallback &lt;rtept&gt;<br/>named &lt;wpt&gt; → checkpoints · track name</font>>];
+  }
+
+  subgraph cluster_dem {
+    label=<<b>dem.js</b>  <font point-size="10">(optional)</font>>; style="rounded,filled,dashed"; fillcolor="#f8fafc"; color="#94a3b8"; fontsize=12;
+    dem [label=<<b>fetchDemElevation(points)</b><br/><font point-size="10">sample every 50 m · 100 coords / request<br/>retry on HTTP 429</font>>];
+  }
+
+  subgraph cluster_analyze {
+    label=<<b>analyze.js</b>>; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8"; fontsize=12;
+    analyze [label=<<b>analyze(gpx, options)</b><br/><font point-size="10">options merged over DEFAULT_OPTIONS</font>>, fillcolor="#fef9c3", color="#ca8a04"];
+  }
+
+  // ── profile building (green) ─────────────────────────────────
+  subgraph cluster_profile {
+    label=<<b>profile.js</b>  <font point-size="10">+ geo.js (haversine, R = 6 371 008.8 m)</font>>; style="rounded,filled"; fillcolor="#ecfdf5"; color="#16a34a"; fontsize=12;
+    buildTrack [label=<<b>buildTrack</b><br/><font point-size="10">cumulative haversine distance<br/>drop duplicates &lt; 1 cm</font>>];
+    fillEle    [label=<<b>fillElevation</b><br/><font point-size="10">interpolate missing ele along distance</font>>];
+    resample   [label=<<b>resample(step = 10 m)</b><br/><font point-size="10">even grid · index i = i × 10 m</font>>];
+    smooth     [label=<<b>smooth(smoothM = 60 m)</b><br/><font point-size="10">centred moving average · prefix sums, O(n)</font>>];
+    buildTrack -> fillEle -> resample -> smooth;
+  }
+
+  // ── segmentation (orange), runs twice ────────────────────────
+  subgraph cluster_segments {
+    label=<<b>segments.js</b>  <font point-size="10">runs twice: sign +1 → climbs · sign −1 (negated profile) → descents</font>>;
+    style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; fontsize=12;
+    turning [label=<<b>turningPoints(tol = 10 m)</b><br/><font point-size="10">zig-zag hysteresis: a reversal counts only if ≥ 10 m</font>>];
+    legs    [label=<<b>rising legs</b><br/><font point-size="10">every low → high pair = candidate</font>>];
+    merge   [label=<<b>mergeLegs</b><br/><font point-size="10">join A+B if B's low &gt; A's low, B's top &gt; A's top,<br/>dip ≤ max(10 m, 20% × smaller gain), gap ≤ ½·min(len) + 300 m</font>>];
+    trim    [label=<<b>trimLeg</b><br/><font point-size="10">ignore first/last 2 m of change, then<br/>start = argmin(s − c·i), end = argmax(s − c·i), c = 2%</font>>];
+    turning -> legs   [label="  49 turning points"];
+    legs    -> merge  [label="  24 legs"];
+    merge   -> trim;
+  }
+
+  // ── statistics (purple) ──────────────────────────────────────
+  subgraph cluster_stats {
+    label=<<b>stats.js</b>>; style="rounded,filled"; fillcolor="#f5f3ff"; color="#7c3aed"; fontsize=12;
+    stats [label=<<b>segmentStats(i0, i1)</b><br/><font point-size="10">length · net / gain / loss · avg grade<br/>steepestWindow 100 m · 500 m · 1 km (O(n) slide)<br/>FIETS = H² / (10 · D) · category = D × avg% → Cat 4 … HC</font>>];
+  }
+
+  subgraph cluster_segments2 {
+    label=<<b>segments.js</b>  <font point-size="10">detectSegments · filter &amp; rank</font>>;
+    style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; fontsize=12;
+    filter  [label=<<b>keep?</b><br/><font point-size="10">gain ≥ 50 m<br/>and |avg| ≥ 3%</font>>, shape=diamond, style=filled, fillcolor="#ffedd5", color="#ea580c", margin="0.05,0.03"];
+    rank    [label=<<b>rankByFiets</b><br/><font point-size="10">rank 1…n by descending FIETS</font>>];
+    drop    [label="discard", shape=plaintext, style="", fontcolor="#9ca3af", fontsize=10];
+  }
+
+  // ── checkpoints ──────────────────────────────────────────────
+  subgraph cluster_wpt {
+    label=<<b>waypoints.js</b>>; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8"; fontsize=12;
+    snap [label=<<b>projectWaypoints</b><br/><font point-size="10">nearest grid point (coarse → refine)<br/>discard if &gt; 300 m off course</font>>];
+  }
+
+  // ── output (blue) ────────────────────────────────────────────
+  out [shape=plain, label=<
+    <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dbeafe" color="#2563eb">
+      <tr><td colspan="2"><b>Analysis object</b></td></tr>
+      <tr><td align="left">profile</td><td align="left"><font point-size="10">lat · lon · ele · eleSmooth · dist (Float64Array, ≈ 205 KB)</font></td></tr>
+      <tr><td align="left">climbs / descents</td><td align="left"><font point-size="10">Segment[]: i0, i1, km, gain, avg, max100/500/1k, fiets, rank</font></td></tr>
+      <tr><td align="left">waypoints</td><td align="left"><font point-size="10">{name, km, offTrackM}[]</font></td></tr>
+      <tr><td align="left">summary</td><td align="left"><font point-size="10">name · totalKm · ascent · descent · min/maxEle · options</font></td></tr>
+    </table>>];
+
+  consumers [label=<<font point-size="10">consumers: web UI (map · chart · table · poster) · CLI <i>npm run climbs</i> · tests</font>>,
+             shape=box, style="rounded,dashed", color="#9ca3af", fontcolor="#6b7280"];
+
+  // ── flow ─────────────────────────────────────────────────────
+  gpxText -> parse;
+  parse   -> analyze [label="  points {lat, lon, ele}\n  18,101 pts + 6 checkpoints"];
+  demApi  -> dem     [style=dashed, color="#2563eb", label="  elevations"];
+  parse   -> dem     [style=dashed, label="  points"];
+  dem     -> analyze [style=dashed, label="  points with\n  DEM elevation"];
+  analyze -> buildTrack;
+  smooth  -> turning [label="  eleSmooth · 5,236 grid points (52.35 km)"];
+  smooth  -> snap    [style=dashed, label="  profile +\n  gpx.waypoints"];
+  trim    -> stats   [label="  trimmed [i0, i1]"];
+  stats   -> filter  [label="  Segment"];
+  filter  -> rank    [label="  yes"];
+  filter  -> drop    [label=" no", style=dotted];
+  rank    -> out     [label="  12 climbs · 12 descents"];
+  snap    -> out     [label="  CP L1 … CP16"];
+  out     -> consumers [style=dashed, arrowhead=none];
+
+  {rank=same; parse; dem}
+  {rank=same; filter; drop}
+  {rank=same; turning; snap}
+}

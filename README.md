@@ -61,6 +61,8 @@ npm run climbs -- course.gpx --descents    # include descents
 
 All of the analysis is in `src/core`. It is plain JavaScript with **no dependencies and no DOM access**, so the same code runs in the browser and in Node (`npm test`, `npm run climbs`). The UI calls exactly two functions: `parseGPX()` and `analyze()`.
 
+<p align="center"><a href="diagrams/backend-analysis-engine.md"><img src="diagrams/backend-analysis-engine.svg" width="620" alt="Backend analysis engine: GPX text → profile → segments → Analysis object"></a></p>
+
 ### Modules
 
 ```mermaid
