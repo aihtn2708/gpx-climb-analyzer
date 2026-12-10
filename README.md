@@ -11,7 +11,7 @@ Everything runs **in the browser**: no server-side processing, no build step, an
 
 ## Sample: 55 km Prenn Trail Summit 2026
 
-`samples/55km-prenn-trail-summit-2026.gpx` is built in — click **Dùng file mẫu (Prenn 55K)**. Results with default settings:
+`samples/55km-prenn-trail-summit-2026.gpx` is built in - click **Dùng file mẫu (Prenn 55K)**. Results with default settings:
 
 | # (FIETS) | Km | Length | Gain | Avg | Steepest 100 m | Steepest 1 km |
 |---|---|---|---|---|---|---|
@@ -32,11 +32,11 @@ Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, sta
 - **Segmentation**: resample every 10 m → smooth → hysteresis (zig-zag) turning points → merge climbs split by small dips → trim flat lead-in/run-out
 - **Per segment stats**: length, gain, avg grade, steepest 100 m / 500 m / 1 km (with position), FIETS difficulty index, Strava-style category (Cat 4 → HC)
 - **Visuals**: interactive map (OpenTopoMap / OSM), grade-coloured elevation profile with hover, sortable table, CSV export
-- **Poster**: like the example — title, km range, auto-generated description (“Gần 1 km sau khi rời khỏi CP C2…”), 4 stats, mini map, grade-coloured profile, steepest-window bracket. Custom background photo, VI/EN, 4 sizes (1620², 1080², 4:5, 9:16), editable texts, custom km range
+- **Poster**: like the example - title, km range, auto-generated description (“Gần 1 km sau khi rời khỏi CP C2…”), 4 stats, mini map, grade-coloured profile, steepest-window bracket. Custom background photo, VI/EN, 4 sizes (1620², 1080², 4:5, 9:16), editable texts, custom km range
 
 ## Run locally
 
-Requires [Node.js](https://nodejs.org) 20+ (no `npm install` needed — there are no dependencies).
+Requires [Node.js](https://nodejs.org) 20+ (no `npm install` needed - there are no dependencies).
 
 ```bash
 git clone https://github.com/aihtn2708/gpx-climb-analyzer
@@ -158,7 +158,7 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 | `minGrade` | 3 % | min average grade to keep | long false-flats show up |
 | `mergeRatio` | 0.2 | max dip (as a share of the smaller gain) to merge | climbs with short descents get split |
 | `tailGrade` | 2 % | trim threshold for flat ends | climbs include too much approach |
-| `trimM` | 2 m | elevation ignored at each end before trimming | — |
+| `trimM` | 2 m | elevation ignored at each end before trimming | - |
 
 ### Data model
 
@@ -193,7 +193,7 @@ index.html                 page markup
 css/style.css              styles + bundled font faces
 src/
   main.js                  entry point: wires the engine to the UI
-  core/                    analysis engine — pure functions, no DOM, runs in Node too
+  core/                    analysis engine - pure functions, no DOM, runs in Node too
     gpx.js                 GPX parser (tracks, routes, waypoints)
     geo.js                 haversine distance
     profile.js             distance, resampling, elevation smoothing
