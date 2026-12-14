@@ -23,7 +23,7 @@ Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, sta
 
 ## Contents
 
-[Features](#features) · [Run locally](#run-locally) · [Backend: analysis engine](#backend-analysis-engine) · [Algorithms](#algorithms-step-by-step) · [Options](#options) · [Data model](#data-model) · [Project structure](#project-structure)
+[Features](#features) · [Run locally](#run-locally) · [Backend: analysis engine](#backend-analysis-engine) · [Algorithms](#algorithms-step-by-step) · [Options](#options) · [Race strategy](#race-strategy-sub-target) · [Data model](#data-model) · [Project structure](#project-structure)
 
 ## Features
 
@@ -32,6 +32,7 @@ Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, sta
 - **Segmentation**: resample every 10 m → smooth → hysteresis (zig-zag) turning points → merge climbs split by small dips → trim flat lead-in/run-out
 - **Per segment stats**: length, gain, avg grade, steepest 100 m / 500 m / 1 km (with position), FIETS difficulty index, Strava-style category (Cat 4 → HC)
 - **Visuals**: interactive map (OpenTopoMap / OSM), grade-coloured elevation profile with hover, sortable table, CSV export
+- **Race strategy (SUB target)**: enter a finish target such as `sub 9:00` and get a grade-adjusted plan. It includes arrival times at every aid station (with cut-off margins), time and climb rate for every climb, run/hike guidance, per-km splits, fluid and carbs to carry, and prioritised advice. Export it as CSV or a printable pace band
 - **Poster**: like the example - title, km range, auto-generated description (“Gần 1 km sau khi rời khỏi CP C2…”), 4 stats, mini map, grade-coloured profile, steepest-window bracket. Custom background photo, VI/EN, 4 sizes (1620², 1080², 4:5, 9:16), editable texts, custom km range
 
 ## Run locally
@@ -55,6 +56,7 @@ Map tiles and the DEM button need internet; everything else works offline (fonts
 npm test                                   # unit + regression tests (node:test)
 npm run climbs -- path/to/course.gpx       # print the climb table for any GPX
 npm run climbs -- course.gpx --descents    # include descents
+npm run plan -- course.gpx --target 9:00   # race plan for a SUB target (--start 05:00 --stop 2 --fatigue 10 --tech mixed --lang vi)
 ```
 
 ## Backend: analysis engine
@@ -81,6 +83,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `grades.js` | Grade colour classes; split a stretch into same-colour bins (a helper for consumers such as charts, not part of `analyze()`) | `GRADE_CLASSES`, `gradeClass`, `gradeBins` |
 | `dem.js` | Replace elevation with Copernicus GLO-90 DEM, staying inside Open-Meteo's free tier: ≤ 500 points per course (≥ 90 m apart), paced to ≤ 600 points/min, waits out per-minute 429s, cached | `fetchDemElevation`, `DemRateLimitError` |
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
+| `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `gradeFactor`, `parseDuration`, `fmtPace`, `fmtClock` |
 
 ### Pipeline: GPX → ranked segments
 
@@ -160,6 +163,48 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 | `tailGrade` | 2 % | trim threshold for flat ends | climbs include too much approach |
 | `trimM` | 2 m | elevation ignored at each end before trimming | - |
 
+### Race strategy (SUB target)
+
+`planRace(analysis, { targetSec })` in `src/core/strategy.js` turns a finish target into a plan for the whole course.
+
+**Time model.** The course is cut into 100 m bins. Each bin costs
+
+> time = *p* × km × **gradeFactor**(grade) × **fatigue**(x)
+
+- **gradeFactor**: the energy cost of running at that gradient, relative to flat, from Minetti et al. (2002): *C(i) = 155.4i⁵ − 30.4i⁴ − 43.3i³ + 46.3i² + 19.5i + 3.6* J/kg/m, divided by 3.6. At 12% it is 1.8× flat, at 18% 2.3×, at 25% 3.0×. On descents the curve would allow unrealistic speeds on trails, so the factor has a floor set by technicality: `smooth` 0.7, `mixed` 0.8 (default), `technical` 0.95.
+- **fatigue**: a linear drift from 1 at the start to 1 + `fatigue` at the finish (default 10%).
+- *p* is the **flat-equivalent pace**. Aid-station stops (`stopSec` × number of checkpoints, default 2 min) are added on top.
+
+The total time is linear in *p*, so a target has exactly one solution: *p* = (target − stops) / Σ weights. Every other number follows from *p*. Giving `flatPaceSec` instead runs it the other way ("what finish time does a 7:30 flat pace give?").
+
+**Outputs.**
+
+| Output | Contents |
+|---|---|
+| `summary` | finish time and clock, flat-equivalent pace, average moving pace, km-effort (km + D+/100) and pace per km-effort, moving vs stopped time, first vs second half, time share per mode, total nutrition |
+| `legs` | one per aid-station stretch: distance, D+/D−, moving time, pace, arrival time and clock, time per mode, fluid / carbs / sodium to carry |
+| `climbs`, `descents` | each detected segment: planned time, climb rate (VAM, m/h), how to move (run · run/walk · power-hike), start clock |
+| `splits` | every km: D+/D−, split, pace, elapsed, clock |
+| `advice` | prioritised, rule-based tips in Vietnamese or English (see below) |
+
+**Movement modes** by grade: run < 6% · run/walk 6–12% · power-hike ≥ 12% · downhill · steep descent ≤ −12%.
+
+**Advice rules.**
+- an overview of what the target requires;
+- a feasibility warning when the flat-equivalent pace is faster than 4:00/km or slower than 11:00/km;
+- the planned arrival at the first aid station (don't start too fast);
+- the two hardest climbs (by FIETS): time, climb rate, how to move, start clock, and poles when power-hiking ≥ 200 m;
+- the biggest descent, with different wording when it leads to the finish;
+- the longest stretch without aid, with fluid and carbs to carry;
+- whether the climbing is front- or back-loaded;
+- the share of time spent hiking, as a training note;
+- the effect of fatigue drift;
+- total nutrition (default 60 g carbs, 500 ml fluid and 400 mg sodium per hour; general guidance only).
+
+**Prenn 55K, sub 9:00, start 05:00:** flat-equivalent 7:54/km, average 10:05/km, 6:59 per km-effort. Planned arrivals: CP L1 06:16, CP C1 07:07, CP C2 08:10, CP 14 09:39, CP15 11:31, CP16 12:37, finish 14:00. The km 19–22 climb is a power-hike of about 41 min at ≈ 474 m/h.
+
+The model is a planning aid, not a prediction. It does not know about heat, night sections, technical footing beyond the descent floor, or the runner's own strengths, so adjust it with your experience.
+
 ### Data model
 
 <p align="center"><a href="diagrams/backend-data-model.md"><img src="diagrams/backend-data-model.svg" width="680" alt="Entity-relationship diagram of the backend data model"></a></p>
@@ -203,6 +248,7 @@ src/
     waypoints.js           snap checkpoints onto the course
     dem.js                 Open-Meteo DEM elevation
     analyze.js             top-level analyze() + DEFAULT_OPTIONS
+    strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
     index.js               public API
   poster/
     render.js              poster renderer (Canvas 2D), one function per layer
@@ -212,7 +258,7 @@ src/
                            poster-panel, summary, settings, store, dom, format
 samples/                   55 km Prenn Trail Summit 2026 GPX
 tests/                     node:test suites (parser, engine, Prenn regression)
-scripts/                   serve.js (local server), climbs.js (CLI)
+scripts/                   serve.js (local server), climbs.js + plan.js (CLI)
 vendor/leaflet/            Leaflet 1.9.4 (BSD-2)
 fonts/                     Barlow Condensed (SIL OFL 1.1) with Vietnamese subset
 ```

@@ -9,8 +9,8 @@ Source: [`backend-modules.dot`](./backend-modules.dot) · vector: [`backend-modu
 The real ES-module `import` statements between the files of the analysis engine, plus who uses the engine from outside. Every arrow points from the importing file to the imported one, and its label lists the imported symbols. Lines of code are in brackets.
 
 - **Consumers** (top): the web app (`src/main.js`), the CLI (`scripts/climbs.js`) and the tests go through the public API in `index.js`. The UI and poster modules also import a few helpers directly (`grades.js`, `stats.steepestWindow`, `profile.indexAtKm`, `analyze.DEFAULT_OPTIONS`).
-- **`index.js`** re-exports all nine modules. This is drawn as one bold arrow into the "modules" box instead of nine separate arrows.
-- **Tier 1:** `analyze.js` orchestrates the pipeline. `dem.js` is the only module that does I/O (an async network call), so it is drawn dashed and blue.
+- **`index.js`** re-exports all ten modules. This is drawn as one bold arrow into the "modules" box instead of nine separate arrows.
+- **Tier 1:** `analyze.js` orchestrates the pipeline. `strategy.js` turns an `Analysis` and a SUB target into a race plan; it imports only `profile.indexAtKm`. `dem.js` is the only module that does I/O (an async network call), so it is drawn dashed and blue.
 - **Tier 2:** the algorithms, `profile.js`, `segments.js` and `waypoints.js`.
 - **Leaf modules** import nothing: `stats.js`, `gpx.js`, `geo.js`, `grades.js`.
 

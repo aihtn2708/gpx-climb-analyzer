@@ -9,6 +9,7 @@ import { SegmentTable } from './ui/segment-table.js';
 import { ProfileChart } from './ui/profile-chart.js';
 import { MapView } from './ui/map-view.js';
 import { PosterPanel } from './ui/poster-panel.js';
+import { StrategyPanel } from './ui/strategy-panel.js';
 
 const SAMPLE_URL = 'samples/55km-prenn-trail-summit-2026.gpx';
 const DEM_LABEL = 'Lấy độ cao từ DEM (Open-Meteo)';
@@ -29,6 +30,7 @@ const table = new SegmentTable($('segTable'), select);
 const map = new MapView($('map'), { onPick: select });
 const chart = new ProfileChart($('profileCanvas'), $('profileTip'), { onPick: select, onHover: i => map.hover(i) });
 const poster = new PosterPanel();
+const strategy = new StrategyPanel();
 
 // ------------------------------------------------------------------- analysis
 function run() {
@@ -55,6 +57,7 @@ store.on('segs', (segs, { analysis }) => {
   table.render(segs, null);
   chart.setData(analysis, segs);
   map.setData(analysis, segs);
+  strategy.setAnalysis(analysis);
   $('segSelect').innerHTML =
     segs.map((s, i) => `<option value="${i}">${esc(segmentLine(s))}</option>`).join('') +
     '<option value="custom">Đoạn tự chọn…</option>';

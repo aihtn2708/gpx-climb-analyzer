@@ -11,9 +11,9 @@ digraph modules {
   subgraph cluster_consumers {
     label=<<b>Consumers</b>  <font point-size="10">(outside src/core)</font>>; style="rounded,dashed"; color="#9ca3af"; fontcolor="#6b7280"; fontsize=12;
     app    [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>src/main.js</b><br/><font point-size="9">web app entry</font>>];
-    cli    [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>scripts/climbs.js</b><br/><font point-size="9">CLI · npm run climbs</font>>];
+    cli    [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>scripts/climbs.js · plan.js</b><br/><font point-size="9">CLI · npm run climbs / plan</font>>];
     tests  [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>tests/*.test.js</b><br/><font point-size="9">node --test</font>>];
-    ui     [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>src/ui/* · src/poster/*</b><br/><font point-size="9">charts, map, table, poster<br/>import modules directly:<br/>grades · stats.steepestWindow<br/>profile.indexAtKm · analyze.DEFAULT_OPTIONS</font>>];
+    ui     [shape=box, style="rounded,filled", fillcolor="#f9fafb", color="#9ca3af", fontsize=11, label=<<b>src/ui/* · src/poster/*</b><br/><font point-size="9">charts, map, table, poster<br/>import modules directly:<br/>grades · stats.steepestWindow · strategy<br/>profile.indexAtKm · analyze.DEFAULT_OPTIONS</font>>];
   }
 
   subgraph cluster_core {
@@ -22,7 +22,7 @@ digraph modules {
 
     index [label=<
       <table border="1" cellborder="0" cellspacing="0" cellpadding="5" bgcolor="#e2e8f0" color="#475569" style="rounded">
-        <tr><td><b>index.js</b>  <font point-size="9">[10]</font></td></tr>
+        <tr><td><b>index.js</b>  <font point-size="9">[14]</font></td></tr>
         <tr><td><font point-size="9">public API · re-exports every module below</font></td></tr>
       </table>>];
 
@@ -38,9 +38,16 @@ digraph modules {
         </table>>];
       dem [label=<
         <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dbeafe" color="#2563eb" style="rounded,dashed">
-          <tr><td><b>dem.js</b>  <font point-size="9">[40]</font></td></tr>
+          <tr><td><b>dem.js</b>  <font point-size="9">[182]</font></td></tr>
           <tr><td><font point-size="9">fetchDemElevation()</font></td></tr>
           <tr><td><font point-size="9" color="#1d4ed8">async · network (Open-Meteo)</font></td></tr>
+        </table>>];
+
+      strategy [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fce7f3" color="#db2777" style="rounded">
+          <tr><td><b>strategy.js</b>  <font point-size="9">[372]</font></td></tr>
+          <tr><td><font point-size="9">planRace · adviseRace · gradeFactor</font></td></tr>
+          <tr><td><font point-size="9" color="#9d174d">SUB target → race plan</font></td></tr>
         </table>>];
 
       // tier 2 — algorithms
@@ -93,26 +100,27 @@ digraph modules {
 
   // ── consumer → core ──────────────────────────────────────────
   app   -> index [label=" parseGPX · analyze\n fetchDemElevation\n segmentForRange"];
-  cli   -> index [label=" parseGPX · analyze"];
+  cli   -> index [label=" parseGPX · analyze\n planRace"];
   tests -> index [label=" whole API"];
   ui    -> index [style=invis];
   ui    -> grades [lhead=cluster_mods, style=dashed, color="#9ca3af", fontcolor="#6b7280",
                    label=" direct imports"];
 
   // ── facade → modules (one compound edge instead of nine) ─────
-  index -> analyze [lhead=cluster_mods, style=bold, color="#475569", label="  re-exports (9 modules)"];
+  index -> analyze [lhead=cluster_mods, style=bold, color="#475569", label="  re-exports (10 modules)"];
 
   // ── internal imports ─────────────────────────────────────────
   analyze  -> profile   [label=" buildProfile\n elevationSummary"];
   analyze  -> segments  [label=" detectSegments\n rankByFiets"];
   analyze  -> waypoints [label=" projectWaypoints"];
   dem      -> profile   [label=" buildTrack\n resample", style=dashed, color="#2563eb"];
+  strategy -> profile   [label=" indexAtKm", color="#db2777"];
   segments -> stats     [label=" segmentStats"];
   profile  -> geo       [label=" haversine"];
   waypoints-> geo       [label=" haversine"];
 
   {rank=same; app; cli; tests; ui}
-  {rank=same; analyze; dem}
+  {rank=same; analyze; dem; strategy}
   {rank=same; profile; segments; waypoints}
   {rank=same; stats; geo; gpx; grades}
 }

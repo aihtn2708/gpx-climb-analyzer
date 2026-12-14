@@ -1,0 +1,312 @@
+/** Race-strategy panel: SUB target → plan, chart, advice, tables, CSV, printable pace band. */
+import {
+  planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS,
+} from '../core/strategy.js';
+import { $, esc, status, downloadBlob, fileStem, hiDpiContext } from './dom.js';
+
+const MODE_COLORS = { run: '#2fbf3a', mixed: '#ffd21a', hike: '#ff2a2a', down: '#3a9bff', steepDown: '#8b5cf6' };
+const MODE_LABELS = {
+  vi: { run: 'Chạy', mixed: 'Chạy/đi bộ', hike: 'Đi bộ dốc', down: 'Chạy xuống', steepDown: 'Xuống dốc gắt' },
+  en: { run: 'Run', mixed: 'Run/walk', hike: 'Power-hike', down: 'Downhill', steepDown: 'Steep descent' },
+};
+const KIND_LABELS = {
+  vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
+  en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
+};
+const FIELDS = ['stTarget', 'stStart', 'stStop', 'stFatigue', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
+
+/** "HH:MM" → minutes after start; cut-offs past midnight wrap to the next day. */
+function minutesAfterStart(start, hhmm) {
+  const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  if (!/^\d{1,2}:\d{2}$/.test(hhmm || '')) return null;
+  let d = toMin(hhmm) - toMin(start || '00:00');
+  if (d < 0) d += 1440;
+  return d;
+}
+
+export class StrategyPanel {
+  constructor() {
+    this.cutoffs = {};      // station name → "HH:MM"
+    this.analysis = null;
+    this.plan = null;
+    FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
+    $('stCsvBtn').addEventListener('click', () => this.downloadCsv());
+    $('stPrintBtn').addEventListener('click', () => this.printBand());
+    $('stLegs').addEventListener('input', (e) => {
+      if (!e.target.dataset.station) return;
+      this.cutoffs[e.target.dataset.station] = e.target.value;
+      this.#renderMargins();
+    });
+    const cv = $('stChart');
+    cv.addEventListener('mousemove', (e) => this.#hover(e));
+    cv.addEventListener('mouseleave', () => { $('stTip').hidden = true; });
+    window.addEventListener('resize', () => this.#drawChart());
+  }
+
+  /** New course loaded / re-analysed. Suggest a round target if the field is empty. */
+  setAnalysis(analysis) {
+    this.analysis = analysis;
+    if (!analysis.hasElevation) { $('strategyPanel').hidden = true; return; }
+    $('strategyPanel').hidden = false;
+    if (!$('stTarget').value) {
+      // suggestion: flat-equivalent 8:00/km, rounded to the next half hour
+      const est = planRace(analysis, { flatPaceSec: 480, stopSec: 120 }).summary.finishSec;
+      $('stTarget').value = fmtDuration(Math.ceil(est / 1800) * 1800);
+    }
+    this.update();
+  }
+
+  options() {
+    return {
+      targetSec: parseDuration($('stTarget').value),
+      startTime: $('stStart').value || STRATEGY_DEFAULTS.startTime,
+      stopSec: (+$('stStop').value || 0) * 60,
+      fatigue: (+$('stFatigue').value || 0) / 100,
+      technicality: $('stTech').value,
+      carbsPerHour: +$('stCarbs').value || 0,
+      fluidPerHour: +$('stFluid').value || 0,
+      lang: $('stLang').value,
+    };
+  }
+
+  update() {
+    if (!this.analysis || !this.analysis.hasElevation) return;
+    const o = this.options();
+    if (!(o.targetSec > 0)) { $('stTarget').setCustomValidity('9:00, 9h30, sub 10'); return; }
+    $('stTarget').setCustomValidity('');
+    try {
+      this.plan = planRace(this.analysis, o);
+      if (this.errorShown) { status(''); this.errorShown = false; }
+    } catch (err) {
+      const short = /shorter than the aid-station stops/.test(err.message);
+      status(o.lang === 'en' ? 'Strategy: ' + err.message
+        : 'Chiến thuật: ' + (short ? 'mục tiêu ngắn hơn tổng thời gian dừng ở các trạm.' : err.message), true);
+      this.errorShown = true;
+      return;
+    }
+    this.#renderSummary();
+    this.#renderAdvice();
+    this.#renderLegs();
+    this.#renderClimbs();
+    this.#renderSplits();
+    this.#renderLegend();
+    this.#drawChart();
+  }
+
+  // ------------------------------------------------------------ rendering
+  #renderSummary() {
+    const s = this.plan.summary, o = this.plan.options, en = o.lang === 'en';
+    const cards = [
+      [fmtDuration(s.finishSec), en ? 'Finish time' : 'Thời gian về đích', ''],
+      [s.finishClock, en ? 'Finish clock' : 'Giờ về đích', ''],
+      [fmtPace(s.flatPaceSec) + '<small>/km</small>', en ? 'Flat-equivalent pace' : 'Pace quy đổi đường bằng', ''],
+      [fmtPace(s.avgPaceSec) + '<small>/km</small>', en ? 'Avg moving pace' : 'Pace di chuyển TB', ''],
+      [fmtPace(s.effortPaceSec) + '<small>/km-e</small>', `${en ? 'Per km-effort' : 'Pace km-effort'} (${s.kmEffort.toFixed(1)})`, ''],
+      [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid)` : `Di chuyển + dừng (${s.aidCount} trạm)`, ''],
+    ];
+    $('stSummary').innerHTML = cards.map(([v, k]) => `<div class="card"><div class="v">${v}</div><div class="k">${esc(k)}</div></div>`).join('');
+  }
+
+  #renderAdvice() {
+    const lang = this.plan.options.lang, K = KIND_LABELS[lang] || KIND_LABELS.vi;
+    $('stAdvice').innerHTML = this.plan.advice
+      .map(a => `<li><span class="k ${a.kind}">${esc(K[a.kind] || a.kind)}</span>${esc(a.text)}</li>`).join('');
+  }
+
+  #modeBar(modeSec) {
+    const total = Object.values(modeSec).reduce((a, b) => a + b, 0) || 1;
+    const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi;
+    const title = Object.entries(modeSec).filter(([, v]) => v > 0)
+      .map(([k, v]) => `${lab[k]} ${Math.round(v / total * 100)}%`).join(' · ');
+    return `<span class="modebar" title="${esc(title)}">${Object.entries(modeSec)
+      .map(([k, v]) => `<i style="width:${(v / total * 100).toFixed(1)}%;background:${MODE_COLORS[k]}"></i>`).join('')}</span>`;
+  }
+
+  #renderLegs() {
+    const en = this.plan.options.lang === 'en';
+    const head = en
+      ? ['Leg', 'Km', 'D+ / D−', 'Moving', 'Pace', 'Terrain', 'Arrive', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
+      : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển', 'Pace', 'Địa hình', 'Đến lúc', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+    const rows = this.plan.legs.map((l) => `<tr>
+      <td>${esc(l.from)} → <b>${esc(l.to)}</b></td>
+      <td>${l.startKm.toFixed(1)}–${l.endKm.toFixed(1)}</td>
+      <td>+${Math.round(l.up)} / −${Math.round(l.down)}</td>
+      <td>${fmtDuration(l.movingSec)}</td>
+      <td>${fmtPace(l.paceSec)}</td>
+      <td>${this.#modeBar(l.modeSec)}</td>
+      <td><b>${l.arriveClock}</b></td>
+      <td><input type="text" placeholder="hh:mm" data-station="${esc(l.to)}" value="${esc(this.cutoffs[l.to] || '')}"></td>
+      <td class="margin" data-station="${esc(l.to)}"></td>
+      <td>${Math.ceil(l.fuel.fluidMl / 50) * 50} ml · ${Math.ceil(l.fuel.carbsG / 5) * 5} g</td>
+    </tr>`).join('');
+    $('stLegs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+    this.#renderMargins();
+  }
+
+  #renderMargins() {
+    const start = this.plan.options.startTime;
+    document.querySelectorAll('#stLegs td.margin').forEach((td) => {
+      const leg = this.plan.legs.find(l => l.to === td.dataset.station);
+      const cut = minutesAfterStart(start, this.cutoffs[td.dataset.station]);
+      if (cut === null || !leg) { td.textContent = ''; td.className = 'margin'; return; }
+      const margin = cut - leg.arriveSec / 60;
+      td.textContent = `${margin >= 0 ? '+' : '−'}${fmtDuration(Math.abs(margin) * 60)}`;
+      td.className = 'margin ' + (margin < 0 ? 'margin-bad' : margin < 20 ? 'margin-warn' : 'margin-ok');
+    });
+  }
+
+  #renderClimbs() {
+    const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi, en = this.plan.options.lang === 'en';
+    const head = en ? ['#', 'Km', 'Gain', 'Avg', 'Time', 'Climb rate', 'How', 'Starts at']
+      : ['#', 'Km', 'Leo', 'Dốc TB', 'Thời gian', 'Tốc độ leo', 'Cách đi', 'Bắt đầu'];
+    const rows = this.plan.climbs.map(c => `<tr>
+      <td>${c.rank}</td><td>${c.startKm.toFixed(1)}–${c.endKm.toFixed(1)}</td><td>+${Math.round(c.gain)} m</td>
+      <td>${Math.abs(c.avgGrade).toFixed(1)}%</td><td>${fmtDuration(c.sec)}</td><td>${Math.round(c.vam)} m/h</td>
+      <td><span class="gbar" style="background:${MODE_COLORS[c.mode]}"></span>${lab[c.mode]}</td><td>${c.arriveClock}</td></tr>`).join('');
+    $('stClimbs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  #renderSplits() {
+    const en = this.plan.options.lang === 'en', start = this.plan.options.startTime;
+    const head = en ? ['Km', 'D+ / D−', 'Split', 'Pace', 'Elapsed', 'Clock'] : ['Km', 'D+ / D−', 'Thời gian', 'Pace', 'Tổng', 'Giờ'];
+    const rows = this.plan.splits.map(s => `<tr><td>${s.km}</td><td>+${Math.round(s.up)} / −${Math.round(s.down)}</td>
+      <td>${fmtDuration(s.sec, true).replace(/^0:/, '')}</td><td>${fmtPace(s.paceSec)}</td>
+      <td>${fmtDuration(s.elapsedSec)}</td><td>${fmtClock(start, s.elapsedSec)}</td></tr>`).join('');
+    $('stSplits').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  #renderLegend() {
+    const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi;
+    const share = this.plan.summary.modeShare;
+    $('stLegend').innerHTML = Object.keys(MODE_COLORS)
+      .map(k => `<span><i style="background:${MODE_COLORS[k]}"></i>${lab[k]} ${Math.round(share[k] * 100)}%</span>`).join('');
+  }
+
+  // ---------------------------------------------------------------- chart
+  #drawChart() {
+    if (!this.plan) return;
+    const { ctx, W, H } = hiDpiContext($('stChart'));
+    const pad = { l: 46, r: 12, t: 30, b: 24 };
+    const prof = this.analysis.profile, e = prof.eleSmooth, L = prof.total;
+    const plan = this.plan;
+    // display bins (~150 across the course): time-weighted pace, dominant mode
+    const per = Math.max(1, Math.round(plan.bins.length / 150));
+    const disp = [];
+    for (let k = 0; k < plan.bins.length; k += per) {
+      const grp = plan.bins.slice(k, k + per);
+      const sec = grp.reduce((t, bn) => t + bn.sec, 0), len = grp.reduce((t, bn) => t + bn.endM - bn.startM, 0);
+      const byMode = {};
+      grp.forEach(bn => { byMode[bn.mode] = (byMode[bn.mode] || 0) + bn.sec; });
+      disp.push({ startM: grp[0].startM, endM: grp[grp.length - 1].endM, paceSec: sec / (len / 1000),
+        mode: Object.entries(byMode).sort((p, q) => q[1] - p[1])[0][0] });
+    }
+    const sorted = disp.map(d => d.paceSec).sort((p, q) => p - q);
+    const pMin = sorted[Math.floor(sorted.length * 0.02)], pMax = sorted[Math.floor(sorted.length * 0.98)];
+    const pLo = Math.floor(pMin / 60) * 60, pHi = Math.ceil(pMax / 60) * 60;
+    const x = (m) => pad.l + m / L * (W - pad.l - pad.r);
+    const yPace = (p) => pad.t + (Math.min(pHi, Math.max(pLo, p)) - pLo) / (pHi - pLo) * (H - pad.t - pad.b) * 0.78;
+    const eMin = this.analysis.minEle, eMax = this.analysis.maxEle;
+    const yEle = (v) => H - pad.b - (v - eMin) / Math.max(1, eMax - eMin) * (H - pad.t - pad.b) * 0.5;
+    this.chartGeom = { x, pad, W, L };
+
+    // elevation silhouette
+    ctx.fillStyle = 'rgba(143,154,146,0.22)';
+    ctx.beginPath(); ctx.moveTo(x(0), H - pad.b);
+    for (let i = 0; i < e.length; i += 2) ctx.lineTo(x(prof.dist[i]), yEle(e[i]));
+    ctx.lineTo(x(L), H - pad.b); ctx.closePath(); ctx.fill();
+
+    // pace grid (faster = higher)
+    ctx.font = '11px system-ui'; ctx.fillStyle = '#8f9a92'; ctx.strokeStyle = '#2a312c'; ctx.lineWidth = 1; ctx.textAlign = 'right';
+    const stepP = (pHi - pLo) / 60 > 12 ? 300 : 120;
+    for (let p = pLo; p <= pHi; p += stepP) {
+      ctx.beginPath(); ctx.moveTo(pad.l, yPace(p)); ctx.lineTo(W - pad.r, yPace(p)); ctx.stroke();
+      ctx.fillText(fmtPace(p), pad.l - 6, yPace(p) + 4);
+    }
+    ctx.textAlign = 'center';
+    for (let k = 0; k <= L / 1000; k += 5) ctx.fillText(String(k), x(k * 1000), H - 7);
+
+    // pace as a continuous step line coloured by mode (faster = higher)
+    ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    disp.forEach((d, k) => {
+      const prev = disp[k - 1];
+      ctx.strokeStyle = MODE_COLORS[d.mode];
+      ctx.beginPath();
+      ctx.moveTo(x(d.startM), prev ? yPace(prev.paceSec) : yPace(d.paceSec));
+      ctx.lineTo(x(d.startM), yPace(d.paceSec));
+      ctx.lineTo(x(d.endM), yPace(d.paceSec));
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#8f9a92'; ctx.font = '10px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText(this.plan.options.lang === 'en' ? 'planned pace (min/km)' : 'pace kế hoạch (phút/km)', pad.l + 4, H - pad.b - 4);
+
+    // aid stations with planned clock
+    ctx.font = 'bold 11px system-ui';
+    plan.legs.forEach((l, k) => {
+      const xi = x(l.endKm * 1000);
+      ctx.strokeStyle = 'rgba(215,242,58,0.55)'; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(xi, pad.t - 4); ctx.lineTo(xi, H - pad.b); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#d7f23a'; ctx.textAlign = k === plan.legs.length - 1 ? 'right' : 'center';
+      ctx.fillText(`${l.to} ${l.arriveClock}`, Math.min(xi, W - pad.r), k % 2 ? pad.t - 16 : pad.t - 4);
+    });
+  }
+
+  #hover(evt) {
+    if (!this.plan || !this.chartGeom) return;
+    const { x, pad, W, L } = this.chartGeom;
+    const px = evt.clientX - $('stChart').getBoundingClientRect().left;
+    const m = (px - pad.l) / (W - pad.l - pad.r) * L;
+    const tip = $('stTip');
+    if (m < 0 || m > L) { tip.hidden = true; return; }
+    const b = this.plan.bins.find(bn => m >= bn.startM && m <= bn.endM) || this.plan.bins[this.plan.bins.length - 1];
+    const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi;
+    const el = this.plan.elapsedAt(m / 1000);
+    tip.hidden = false;
+    tip.style.left = x(m) + 'px';
+    tip.style.top = '40px';
+    tip.textContent = `km ${(m / 1000).toFixed(1)} · ${b.grade.toFixed(0)}% · ${lab[b.mode]} · ${fmtPace(b.paceSec)}/km · ${fmtClock(this.plan.options.startTime, el)} (${fmtDuration(el)})`;
+  }
+
+  // -------------------------------------------------------------- exports
+  downloadCsv() {
+    if (!this.plan) return;
+    const p = this.plan, o = p.options;
+    const lines = [
+      ['section', 'name', 'start_km', 'end_km', 'up_m', 'down_m', 'moving', 'pace_per_km', 'arrive_elapsed', 'arrive_clock', 'cutoff', 'fluid_ml', 'carbs_g'].join(','),
+      ...p.legs.map(l => ['leg', `"${l.from} → ${l.to}"`, l.startKm.toFixed(2), l.endKm.toFixed(2), Math.round(l.up), Math.round(l.down),
+        fmtDuration(l.movingSec, true), fmtPace(l.paceSec), fmtDuration(l.arriveSec, true), l.arriveClock, this.cutoffs[l.to] || '',
+        Math.ceil(l.fuel.fluidMl), Math.ceil(l.fuel.carbsG)].join(',')),
+      ...p.climbs.map(c => ['climb', `#${c.rank}`, c.startKm.toFixed(2), c.endKm.toFixed(2), Math.round(c.gain), '',
+        fmtDuration(c.sec, true), fmtPace(c.paceSec), '', c.arriveClock, '', '', ''].join(',')),
+      ...p.splits.map(s => ['km', s.km, (s.km - s.distKm).toFixed(2), s.km.toFixed(2), Math.round(s.up), Math.round(s.down),
+        fmtDuration(s.sec, true), fmtPace(s.paceSec), fmtDuration(s.elapsedSec, true), fmtClock(o.startTime, s.elapsedSec), '', '', ''].join(',')),
+    ];
+    downloadBlob(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }),
+      `${fileStem(this.analysis.name)}_plan_${fmtDuration(o.targetSec).replace(':', 'h')}.csv`);
+  }
+
+  /** Narrow printable pace band (cut out and tape to a pole / wrap on the wrist). */
+  printBand() {
+    if (!this.plan) return;
+    const p = this.plan, o = p.options, en = o.lang === 'en';
+    const rows = [`<tr><td>${en ? 'Start' : 'Xuất phát'}</td><td>0.0</td><td></td><td>${o.startTime}</td><td></td></tr>`,
+      ...p.legs.map(l => `<tr><td>${esc(l.to)}</td><td>${l.endKm.toFixed(1)}</td><td>+${Math.round(l.up)}</td><td><b>${l.arriveClock}</b></td><td>${esc(this.cutoffs[l.to] || '')}</td></tr>`)].join('');
+    const climbs = p.climbs.slice().sort((a, b) => b.fiets - a.fiets).slice(0, 4)
+      .map(c => `<li>km ${c.startKm.toFixed(1)}: +${Math.round(c.gain)} m · ${fmtDuration(c.sec)}</li>`).join('');
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pace band</title><style>
+      body{font:12px/1.3 "Barlow Condensed","Arial Narrow",sans-serif;margin:8mm}
+      .band{width:62mm;border:1.5px solid #000;padding:3mm}
+      h1{font-size:15px;margin:0 0 2mm}h2{font-size:12px;margin:2mm 0 1mm}
+      table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #999;padding:1px 2px;text-align:left}
+      th{font-size:10px}ul{margin:0;padding-left:4mm}
+    </style></head><body><div class="band">
+      <h1>${esc((this.analysis.name || '').toUpperCase())}</h1>
+      <div>SUB ${fmtDuration(o.targetSec)} · ${en ? 'start' : 'xuất phát'} ${o.startTime} · ${en ? 'flat pace' : 'pace quy đổi'} ${fmtPace(p.summary.flatPaceSec)}</div>
+      <table><tr><th>CP</th><th>km</th><th>D+</th><th>${en ? 'Plan' : 'Kế hoạch'}</th><th>Cut</th></tr>${rows}</table>
+      <h2>${en ? 'Key climbs' : 'Dốc chính'}</h2><ul>${climbs}</ul>
+    </div><script>window.onload=()=>window.print()<\/script></body></html>`;
+    const w = window.open('', '_blank');
+    if (!w) { status(en ? 'Allow pop-ups to print the pace band.' : 'Hãy cho phép cửa sổ bật lên để in pace band.', true); return; }
+    w.document.write(html);
+    w.document.close();
+  }
+}

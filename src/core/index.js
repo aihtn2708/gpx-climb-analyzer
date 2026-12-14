@@ -8,3 +8,7 @@ export { GRADE_CLASSES, gradeClass, gradeColor, gradeBins } from './grades.js';
 export { projectWaypoints } from './waypoints.js';
 export { fetchDemElevation, demSpacing, DemRateLimitError, DEM_LIMITS } from './dem.js';
 export { analyze, DEFAULT_OPTIONS } from './analyze.js';
+export {
+  planRace, adviseRace, gradeFactor, minettiCost, modeForGrade, parseDuration, parsePace,
+  fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, TECHNICALITY, MODES,
+} from './strategy.js';

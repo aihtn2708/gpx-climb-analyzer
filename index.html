@@ -90,6 +90,57 @@
         <div class="table-wrap"><table id="segTable"></table></div>
       </div>
 
+      <div class="panel strategy-panel" id="strategyPanel">
+        <div class="panel-head">
+          <h2>Chiến thuật SUB · Race strategy</h2>
+          <div class="row">
+            <button class="btn small" id="stCsvBtn" type="button">Xuất CSV</button>
+            <button class="btn small" id="stPrintBtn" type="button">In pace band</button>
+          </div>
+        </div>
+        <form class="strategy-form" id="stForm" onsubmit="return false">
+          <label>Mục tiêu (sub)<input type="text" id="stTarget" placeholder="9:00" autocomplete="off"></label>
+          <label>Giờ xuất phát<input type="time" id="stStart" value="05:00"></label>
+          <label>Dừng mỗi trạm (phút)<input type="number" id="stStop" min="0" max="60" step="0.5" value="2"></label>
+          <label>Hao hụt sức (%)<input type="number" id="stFatigue" min="0" max="50" step="1" value="10"></label>
+          <label>Địa hình xuống dốc
+            <select id="stTech">
+              <option value="smooth">Bằng phẳng (đường mòn tốt)</option>
+              <option value="mixed" selected>Trung bình</option>
+              <option value="technical">Kỹ thuật (đá, dốc, trơn)</option>
+            </select>
+          </label>
+          <label>Carb (g/giờ)<input type="number" id="stCarbs" min="0" max="150" step="5" value="60"></label>
+          <label>Nước (ml/giờ)<input type="number" id="stFluid" min="0" max="1500" step="50" value="500"></label>
+          <label>Ngôn ngữ
+            <select id="stLang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+          </label>
+        </form>
+        <div class="summary st-summary" id="stSummary"></div>
+        <div class="profile-wrap">
+          <canvas id="stChart"></canvas>
+          <div id="stTip" class="tip" hidden></div>
+        </div>
+        <div class="legend st-legend" id="stLegend"></div>
+        <div class="st-grid">
+          <div>
+            <h3>Khuyến nghị</h3>
+            <ol class="advice" id="stAdvice"></ol>
+          </div>
+          <div>
+            <h3>Kế hoạch theo trạm <span class="hint">(nhập giờ cut-off nếu có)</span></h3>
+            <div class="table-wrap"><table id="stLegs"></table></div>
+            <h3>Thời gian leo các dốc</h3>
+            <div class="table-wrap"><table id="stClimbs"></table></div>
+          </div>
+        </div>
+        <details class="st-splits">
+          <summary>Chia theo từng km · Per-km splits</summary>
+          <div class="table-wrap"><table id="stSplits"></table></div>
+        </details>
+        <p class="hint">Mô hình: tốc độ theo độ dốc (Minetti 2002), giới hạn tốc độ xuống dốc theo địa hình, hao hụt sức tăng dần, cộng thời gian dừng ở mỗi trạm. Đây là kế hoạch tham khảo; hãy điều chỉnh theo thể lực, thời tiết và kinh nghiệm của bạn.</p>
+      </div>
+
       <div class="panel poster-panel">
         <div class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2></div>
         <div class="poster-layout">
