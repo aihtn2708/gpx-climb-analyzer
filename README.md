@@ -167,6 +167,37 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 
 `planRace(analysis, { targetSec })` in `src/core/strategy.js` turns a finish target into a plan for the whole course.
 
+#### Architecture
+
+<p align="center"><a href="diagrams/backend-strategy.md"><img src="diagrams/backend-strategy.svg" width="680" alt="Architecture of planRace: bins, pace solve, time function, aggregations, advice"></a></p>
+
+The strategy is a layer **on top of** `analyze()`. It reads the `Analysis` object and never re-parses the GPX or re-detects climbs, so the climbs in the plan are the same segments, with the same ranks, as in the table and the poster. Like the rest of `src/core`, `strategy.js` is pure: no DOM, no network, and it runs in the browser and in Node.
+
+`planRace()` runs in eight steps. The numbers match the `// 1.` … `// 8.` comments in the code:
+
+| Step | What it does | Prenn, sub 9:00 |
+|---|---|---|
+| **1 · Bins** | Cuts the 10 m profile into `binM` = 100 m bins. Each bin gets a grade, a `gradeFactor` and a fatigue multiplier, and their product × km becomes its **weight**. 100 m bins smooth out grade noise that a 10 m step would amplify. | 524 bins, factor 0.80–3.80, Σ weight = **66.79** |
+| **2 · Aid stations** | Checkpoints strictly inside the course (not start or finish). Each adds `stopSec`. | 6 stations, 12 min |
+| **3 · Solve the pace** | *p* = (target − stops) / Σ weight. One division, no iteration. With `flatPaceSec` it runs in reverse. | (32,400 − 720) / 66.79 = **7:54/km** |
+| **4 · Time function** | Each bin takes weight × *p* seconds. A cumulative array gives `movingAt(m)` (binary search + interpolation) and `elapsedAt(km)` (moving time + stops already passed). | 8:48 moving + 0:12 stops |
+| **5 · legs** | One per aid-station stretch, with D+/D−, time by mode and fluid/carbs to carry | 7 legs |
+| **6 · climbs / descents** | Times every `analysis.climbs` / `descents` segment and gives its climb rate and how to move | 12 + 12 |
+| **7 · splits** | Every km | 53 splits |
+| **8 · summary** | Totals, paces, halves, share of time per mode, total nutrition | finish 14:00 |
+
+Then `adviseRace(analysis, plan)` reads the finished numbers and adds `plan.advice`.
+
+**Design decisions**
+
+- **One time function.** Every time in the plan comes from `movingAt` / `elapsedAt`: legs, climbs, splits, the clock on the chart and the pace band. The parts therefore always add up to the finish time, and stops are counted exactly once. The tests check that splits and legs both sum to the moving time.
+- **Linear model → closed-form solve.** Each time effect is a multiplier on a bin's weight, so the total is *p* × Σ weight + stops, and a target gives one exact pace. A full re-plan of Prenn takes about **0.5 ms**, so the panel recalculates on every keystroke without debouncing.
+- **Computation separate from advice.** `planRace` produces numbers only. `adviseRace` is a list of rules over those numbers, each producing `{kind, priority, text}`. The wording lives in a template table, `T.vi` / `T.en`, so a new language is one more entry in `T`, and a new tip is one more `add(kind, priority, text)` call.
+- **Same function everywhere.** The UI panel (`src/ui/strategy-panel.js`) only reads form fields into options and renders the returned `Plan`; it has no planning logic of its own. The CLI (`npm run plan`) and the tests call the same `planRace`, so what you see in the browser, in the terminal and in the tests is the same calculation.
+- **Easy to extend.** A new effect, such as heat or a night section, is another multiplier in the step 1 weight. Pacing stays linear and the solve in step 3 doesn't change. A new output, such as hourly checkpoints, is another aggregation over `movingAt` in steps 5–8.
+
+#### Model and outputs
+
 **Time model.** The course is cut into 100 m bins. Each bin costs
 
 > time = *p* × km × **gradeFactor**(grade) × **fatigue**(x)
