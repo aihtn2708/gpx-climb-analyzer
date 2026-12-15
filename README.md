@@ -63,11 +63,11 @@ npm run plan -- course.gpx --target 9:00   # race plan for a SUB target (--start
 
 All of the analysis is in `src/core`. It is plain JavaScript with **no dependencies and no DOM access**, so the same code runs in the browser and in Node (`npm test`, `npm run climbs`). The UI calls exactly two functions: `parseGPX()` and `analyze()`.
 
-<p align="center"><a href="diagrams/backend-analysis-engine.md"><img src="diagrams/backend-analysis-engine.svg" width="620" alt="Backend analysis engine: GPX text → profile → segments → Analysis object"></a></p>
+<p align="center"><img src="diagrams/backend-analysis-engine.svg" width="330" alt="GPX → parse → profile → segmentation → stats + rank → Analysis"></p>
 
 ### Modules
 
-<p align="center"><a href="diagrams/backend-modules.md"><img src="diagrams/backend-modules.svg" width="680" alt="Import graph of src/core"></a></p>
+<p align="center"><img src="diagrams/backend-modules.svg" width="440" alt="Import graph of src/core"></p>
 
 Arrows are the real `import` statements, from importer to imported module. `index.js` is the public API, and `stats.js`, `gpx.js`, `geo.js` and `grades.js` import nothing. There are no circular dependencies. Only `dem.js` does I/O.
 
@@ -87,9 +87,11 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 
 ### Pipeline: GPX → ranked segments
 
-<p align="center"><a href="diagrams/backend-pipeline.md"><img src="diagrams/backend-pipeline.svg" width="680" alt="Data at each step of the pipeline, following the km 19–22 climb"></a></p>
+<p align="center"><img src="diagrams/backend-pipeline.svg" width="400" alt="Data at each step of the pipeline with Prenn counts"></p>
 
-Each box is the data after a step: its shape and the Prenn numbers. The yellow notes follow the km 19–22 climb from the race poster through every stage.
+Each box is the data after a step, with its Prenn count. The sub-diagram follows one climb, the km 19–22 "đoạn gắt nhất" from the race poster, through the same stages:
+
+<p align="center"><img src="diagrams/backend-pipeline-example.svg" width="340" alt="The km 19–22 climb: candidate → trimmed → stats → rank #2"></p>
 
 
 What each stage produces for the Prenn 55K sample:
@@ -108,6 +110,10 @@ What each stage produces for the Prenn 55K sample:
 **1. Distance and resampling** (`profile.js`). The distance between consecutive points uses the haversine formula with R = 6,371,008.8 m. Points closer than 1 cm are treated as duplicates and dropped. Missing elevations are filled by linear interpolation along distance. The track is then resampled onto an even grid every `step` metres (10 m by default). From then on, every algorithm works with **array indices**, where index *i* means *i × step* metres from the start.
 
 **2. Smoothing** (`smooth`). Elevation gets a centred moving average over `smoothM` metres (60 m by default). A prefix sum makes it O(n) whatever the window size. It removes GPS jitter that would otherwise create false 30–40% spikes over short distances.
+
+Steps 3–7 are the segmentation stage:
+
+<p align="center"><img src="diagrams/backend-segmentation.svg" width="360" alt="Segmentation: turning points → merge → trim → stats → keep + rank"></p>
 
 **3. Turning points** (`turningPoints`). This is a zig-zag filter with hysteresis. A high only counts as a turning point once the profile has dropped at least `tol` metres (10 m) below it, and the same in reverse for lows. Small bumps therefore never split the course. The output is an alternating list of lows and highs, and every low→high pair is a candidate climb.
 
@@ -238,7 +244,7 @@ The model is a planning aid, not a prediction. It does not know about heat, nigh
 
 ### Data model
 
-<p align="center"><a href="diagrams/backend-data-model.md"><img src="diagrams/backend-data-model.svg" width="680" alt="Entity-relationship diagram of the backend data model"></a></p>
+<p align="center"><img src="diagrams/backend-data-model.svg" width="440" alt="Data model ERD: Analysis, Profile, GridPoint, Segment, Window, Checkpoint"></p>
 
 Segments store **indices into the profile arrays** (`i0`, `i1`) rather than copies of the data. Anything that consumes a segment (map, chart, poster, CSV) reads the same `profile`, so they always agree. The arrays are `Float64Array`, which keeps memory flat: about 200 KB for a 50 km course.
 

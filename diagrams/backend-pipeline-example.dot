@@ -1,0 +1,13 @@
+// Sub-diagram: the km 19–22 climb through the pipeline
+digraph example {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=16, labelloc=t, pad=0.25, nodesep=0.3, ranksep=0.35];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, margin="0.2,0.08", fillcolor="#f3f4f6", color="#9ca3af"];
+  edge  [color="#6b7280", arrowsize=0.7, fontname="Helvetica", fontsize=10, fontcolor="#6b7280"];
+  graph [label=<<b>Follow one climb</b><br/><font point-size="11" color="#6b7280">Prenn km 19–22, the race poster's “đoạn gắt nhất”</font><br/> >];
+  node [fillcolor="#fef9c3", color="#ca8a04"];
+  l [label="Candidate: km 18.09 → 21.84"];
+  t [label="Trimmed: km 19.08 → 21.81\n(flat 0.99 km after CP C2 cut)"];
+  s [label="2.73 km · +330 m · 12.1 %\nsteepest 1 km 18 %"];
+  r [label="Rank #2 · on the poster", fillcolor="#dbeafe", color="#2563eb"];
+  l -> t -> s -> r;
+}

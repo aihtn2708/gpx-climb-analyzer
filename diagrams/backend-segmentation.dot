@@ -1,0 +1,16 @@
+// Sub-diagram: climb / descent segmentation (segments.js + stats.js)
+digraph segmentation {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=16, labelloc=t, pad=0.25, nodesep=0.3, ranksep=0.35];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, margin="0.2,0.08", fillcolor="#f3f4f6", color="#9ca3af"];
+  edge  [color="#6b7280", arrowsize=0.7, fontname="Helvetica", fontsize=10, fontcolor="#6b7280"];
+  graph [label=<<b>Segmentation</b><br/><font point-size="11" color="#6b7280">runs on the profile for climbs, on −profile for descents</font><br/> >];
+  node [fillcolor="#ffedd5", color="#ea580c"];
+  in    [label="Smoothed profile", fillcolor="#dcfce7", color="#16a34a"];
+  tp    [label="1  Turning points (reversal ≥ 10 m)"];
+  merge [label="2  Merge across small dips"];
+  trim  [label="3  Trim flat ends (< 2 %)"];
+  st    [label="4  Stats per segment", fillcolor="#ede9fe", color="#7c3aed"];
+  keep  [label="5  Keep (≥ 50 m, ≥ 3 %) + rank by FIETS"];
+  out   [label="Climbs · Descents", fillcolor="#dbeafe", color="#2563eb"];
+  in -> tp -> merge -> trim -> st -> keep -> out;
+}
