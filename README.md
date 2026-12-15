@@ -169,11 +169,11 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 
 #### Architecture
 
-<p align="center"><a href="diagrams/backend-strategy.md"><img src="diagrams/backend-strategy.svg" width="680" alt="Architecture of planRace: bins, pace solve, time function, aggregations, advice"></a></p>
+<p align="center"><img src="diagrams/backend-strategy.svg" width="380" alt="Race strategy: bins → solve pace → time function → legs, climbs, splits, summary → advice"></p>
 
 The strategy is a layer **on top of** `analyze()`. It reads the `Analysis` object and never re-parses the GPX or re-detects climbs, so the climbs in the plan are the same segments, with the same ranks, as in the table and the poster. Like the rest of `src/core`, `strategy.js` is pure: no DOM, no network, and it runs in the browser and in Node.
 
-`planRace()` runs in eight steps. The numbers match the `// 1.` … `// 8.` comments in the code:
+`planRace()` runs in eight steps, matching the `// 1.` … `// 8.` comments in the code. The diagram groups them: **Bins** = steps 1–2, **Solve pace** = 3, **Time function** = 4, outputs = 5–8, then **Advice**.
 
 | Step | What it does | Prenn, sub 9:00 |
 |---|---|---|

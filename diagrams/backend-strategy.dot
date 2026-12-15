@@ -1,74 +1,26 @@
-// GPX Climb Analyzer — race strategy architecture (src/core/strategy.js)
+// Race strategy — lean overview of planRace()
 // Render: dot -Tpng -Gdpi=110 backend-strategy.dot -o backend-strategy.png
 digraph strategy {
-  graph [rankdir=TB, newrank=true, fontname="Helvetica", fontsize=20, labelloc=t, pad=0.3,
-         nodesep=0.25, ranksep=0.36, splines=spline,
-         label=<<b>Race strategy — architecture of planRace()</b><br/><font point-size="13" color="#555555">SUB target → flat-equivalent pace → one time function → legs · climbs · splits · summary → advice · numbers: Prenn 55K, sub 9:00</font><br/> >];
-  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor=white, color="#888888", margin="0.16,0.07"];
-  edge [fontname="Helvetica", fontsize=10, color="#555555", fontcolor="#333333", arrowsize=0.75];
+  graph [rankdir=TB, fontname="Helvetica", fontsize=16, labelloc=t, pad=0.25, nodesep=0.25, ranksep=0.35,
+         label=<<b>Race strategy</b><br/> >];
+  node  [shape=box, style="rounded,filled", fillcolor="#fce7f3", color="#db2777", fontname="Helvetica", fontsize=12, margin="0.2,0.08"];
+  edge  [color="#6b7280", arrowsize=0.7];
 
-  // ── inputs ───────────────────────────────────────────────────
-  analysis [shape=plain, label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dbeafe" color="#2563eb" style="rounded">
-    <tr><td><b>Analysis</b>  <font point-size="9">from analyze()</font></td></tr>
-    <tr><td><font point-size="9">profile.eleSmooth · dist (10 m grid)<br/>waypoints · climbs · descents · ascent</font></td></tr></table>>];
-  options [shape=plain, label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef9c3" color="#ca8a04" style="rounded">
-    <tr><td><b>Options</b>  <font point-size="9">STRATEGY_DEFAULTS + user input</font></td></tr>
-    <tr><td><font point-size="9">targetSec <i>or</i> flatPaceSec · startTime · stopSec 2 min<br/>fatigue 10 % · technicality mixed · binM 100 m<br/>carbs / fluid / sodium per hour · lang</font></td></tr></table>>];
+  in     [label="Analysis  +  SUB target", fillcolor="#dbeafe", color="#2563eb"];
+  bins   [label="1  Bins: grade × fatigue"];
+  pace   [label="2  Solve flat-equivalent pace"];
+  time   [label="3  Time function"];
+  legs   [label="Legs"];
+  climbs [label="Climbs"];
+  splits [label="Splits"];
+  sum    [label="Summary"];
+  advice [label="4  Advice", fillcolor="#ffedd5", color="#ea580c"];
+  out    [label="UI  ·  CLI  ·  tests", fillcolor="#f3f4f6", color="#9ca3af"];
 
-  subgraph cluster_plan {
-    label=<<b>planRace(analysis, options)</b>  <font point-size="10">src/core/strategy.js · pure function, no DOM</font>>;
-    style="rounded,filled"; fillcolor="#fdf2f8"; color="#db2777"; fontsize=12;
-
-    bins [label=<<b>1 · Bins</b>  <font point-size="9">every binM = 100 m</font><br/><font point-size="9">grade → <b>gradeFactor</b> = Minetti C(i) / 3.6<br/>floored by technicality (0.7 · 0.8 · 0.95)<br/>× <b>fatigue</b>(x) = 1 + fatigue · x / L<br/>weight = km × factor × fatigue</font><br/><font point-size="9" color="#9d174d">524 bins · factor 0.80–3.80<br/>Σ weight = 66.79 flat-equivalent km</font>>];
-    aid  [label=<<b>2 · Aid stations</b><br/><font point-size="9">waypoints strictly inside the course<br/>stops = stopSec × count</font><br/><font point-size="9" color="#9d174d">6 stations · 12 min</font>>];
-    solve [label=<<b>3 · Solve the pace</b><br/><font point-size="9">p = (targetSec − stops) / Σ weight<br/><i>or</i> p = flatPaceSec  ("what if")</font><br/><font point-size="9" color="#9d174d">(32,400 − 720) / 66.79 = 474 s → 7:54 /km</font>>, fillcolor="#fce7f3", color="#db2777", penwidth=1.6];
-    time [label=<<b>4 · Time function</b>  <font point-size="9">single source of truth</font><br/><font point-size="9">bin.sec = weight × p · cumulative cumT[]<br/><b>movingAt</b>(m): binary search + interpolation<br/><b>elapsedAt</b>(km) = movingAt + stops before km</font>>, fillcolor="#fce7f3", color="#db2777", penwidth=1.6];
-
-    helpers [label=<<font point-size="9"><b>shared helpers</b><br/>upDown(km₀, km₁) · modeSecs(km₀, km₁)<br/>fuel(sec) · fmtClock(start, sec)</font>>, style="rounded,dashed", color="#db2777", fontcolor="#6b7280"];
-
-    legs    [label=<<b>5 · legs</b><br/><font point-size="9">per aid-station stretch:<br/>D+/D−, moving, pace, arrival clock,<br/>mode times, fluid · carbs to carry</font><br/><font point-size="9" color="#9d174d">7 legs</font>>];
-    climbs  [label=<<b>6 · climbs / descents</b><br/><font point-size="9">from analysis.climbs/descents:<br/>time, VAM (m/h), start clock,<br/>run · run/walk · power-hike</font><br/><font point-size="9" color="#9d174d">12 + 12</font>>];
-    splits  [label=<<b>7 · splits</b><br/><font point-size="9">every km: D+/D−, split,<br/>pace, elapsed, clock</font><br/><font point-size="9" color="#9d174d">53 km</font>>];
-    summary [label=<<b>8 · summary</b><br/><font point-size="9">finish + clock, paces,<br/>moving vs stops, halves,<br/>mode share, fuel</font>>];
-
-    bins -> solve [label=" Σ weight"];
-    aid  -> solve [label=" stops"];
-    solve -> time [label=" p"];
-    time -> legs; time -> climbs; time -> splits; time -> summary;
-    time [ordering=out];
-    helpers -> time [style=dotted, arrowhead=none, color="#db2777", label=" used by 5–8 ", fontcolor="#9d174d", constraint=false];
-    {rank=same; bins; aid}
-    {rank=same; time; helpers}
-    {rank=same; legs; climbs; splits; summary}
-    legs -> climbs -> splits -> summary [style=invis];
-  }
-
-  subgraph cluster_advice {
-    label=<<b>adviseRace(analysis, plan)</b>  <font point-size="10">rule-based · text templates T.vi / T.en</font>>;
-    style="rounded,filled"; fillcolor="#fff7ed"; color="#ea580c"; fontsize=12;
-    rules [label=<<font point-size="9">overview · feasibility (p &lt; 4:00 or &gt; 11:00) · first aid station<br/>2 hardest climbs (FIETS) · biggest descent<br/>longest stretch without aid · front/back-loaded climbing<br/>hiking share · fatigue · nutrition</font>>];
-    advice [label=<<b>advice[]</b>  <font point-size="9">{kind, priority, text}, sorted by priority</font><br/><font point-size="9" color="#9a3412">10 items</font>>];
-    rules -> advice;
-  }
-
-  plan [shape=plain, label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#dbeafe" color="#2563eb" style="rounded">
-    <tr><td><b>Plan</b></td></tr>
-    <tr><td><font point-size="9">options · summary · legs · climbs · descents · splits<br/>bins · aid · <b>advice</b> · movingAt() · elapsedAt()</font></td></tr></table>>];
-
-  subgraph cluster_consumers {
-    label=<<b>Consumers</b>>; style="rounded,dashed"; color="#9ca3af"; fontcolor="#6b7280"; fontsize=12;
-    ui  [label=<<b>src/ui/strategy-panel.js</b><br/><font point-size="9">cards · pace chart (from bins) · advice<br/>leg table + cut-off margins · climbs · splits<br/>CSV · printable pace band</font>>, fillcolor="#f9fafb", color="#9ca3af"];
-    cli [label=<<b>scripts/plan.js</b><br/><font point-size="9">npm run plan -- --target 9:00</font>>, fillcolor="#f9fafb", color="#9ca3af"];
-    tst [label=<<b>tests/strategy.test.js</b><br/><font point-size="9">hits target · splits add up · monotonic</font>>, fillcolor="#f9fafb", color="#9ca3af"];
-  }
-
-  analysis -> bins [label=" eleSmooth, dist"];
-  analysis -> aid  [label=" waypoints"];
-  options  -> bins [label=" binM, fatigue,\n technicality"];
-  options  -> solve [label=" targetSec | flatPaceSec", constraint=false];
-  legs -> rules; climbs -> rules; splits -> rules; summary -> rules [label="  plan so far"];
-  advice -> plan [label="  plan.advice = adviseRace(…)"];
-  plan -> ui; plan -> cli; plan -> tst;
-
-  {rank=same; analysis; options}
+  in -> bins -> pace -> time;
+  time -> legs; time -> climbs; time -> splits; time -> sum;
+  legs -> advice; climbs -> advice; splits -> advice; sum -> advice;
+  advice -> out;
+  {rank=same; legs; climbs; splits; sum}
+  time [ordering=out];
 }
