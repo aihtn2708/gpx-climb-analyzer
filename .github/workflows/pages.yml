@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false   # never cancel a deployment half-way
 
 jobs:
   test:
@@ -24,17 +24,25 @@ jobs:
           node-version: 22
       - run: npm test
 
-  deploy:
+  # Upload the site in its own job. The deploy job then starts only after the
+  # artifact is fully registered, and re-running a failed deploy job does not
+  # upload a second "github-pages" artifact.
+  build:
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
