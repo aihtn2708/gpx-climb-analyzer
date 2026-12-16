@@ -101,7 +101,14 @@
         <form class="strategy-form" id="stForm" onsubmit="return false">
           <label>Mục tiêu (sub)<input type="text" id="stTarget" placeholder="9:00" autocomplete="off"></label>
           <label>Giờ xuất phát<input type="time" id="stStart" value="05:00"></label>
-          <label>Dừng mỗi trạm (phút)<input type="number" id="stStop" min="0" max="60" step="0.5" value="2"></label>
+          <label>Kiểu dừng ở trạm
+            <select id="stStopProfile">
+              <option value="racer">Thi đấu (1–4 phút)</option>
+              <option value="typical" selected>Phổ biến (2–7 phút)</option>
+              <option value="relaxed">Thong thả (4–12 phút)</option>
+            </select>
+          </label>
+          <label>Giới hạn thời gian<input type="text" id="stLimit" placeholder="18:00" autocomplete="off"></label>
           <label>Hao hụt sức (%)<input type="number" id="stFatigue" min="0" max="50" step="1" value="10"></label>
           <label>Địa hình xuống dốc
             <select id="stTech">
@@ -128,7 +135,7 @@
             <ol class="advice" id="stAdvice"></ol>
           </div>
           <div>
-            <h3>Kế hoạch theo trạm <span class="hint">(nhập giờ cut-off nếu có)</span></h3>
+            <h3>Kế hoạch theo trạm <span class="hint">(chọn loại trạm, sửa số phút dừng, nhập giờ cut-off nếu có)</span></h3>
             <div class="table-wrap"><table id="stLegs"></table></div>
             <h3>Thời gian leo các dốc</h3>
             <div class="table-wrap"><table id="stClimbs"></table></div>
@@ -138,7 +145,7 @@
           <summary>Chia theo từng km · Per-km splits</summary>
           <div class="table-wrap"><table id="stSplits"></table></div>
         </details>
-        <p class="hint">Mô hình: tốc độ theo độ dốc (Minetti 2002), giới hạn tốc độ xuống dốc theo địa hình, hao hụt sức tăng dần, cộng thời gian dừng ở mỗi trạm. Đây là kế hoạch tham khảo; hãy điều chỉnh theo thể lực, thời tiết và kinh nghiệm của bạn.</p>
+        <p class="hint">Mô hình: tốc độ theo độ dốc (Minetti 2002), giới hạn tốc độ xuống dốc theo địa hình, hao hụt sức tăng dần, cộng thời gian dừng theo loại trạm và kiểu dừng (dài hơn về cuối). Đây là kế hoạch tham khảo; hãy điều chỉnh theo thể lực, thời tiết và kinh nghiệm của bạn.</p>
       </div>
 
       <div class="panel poster-panel">

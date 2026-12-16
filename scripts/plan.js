@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Race plan for a SUB target:  npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stop 2] [--fatigue 10] [--tech mixed] [--lang en]
+// Race plan for a SUB target:  npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop 2] [--limit 18:00] [--fatigue 10] [--tech mixed] [--lang en]
 import fs from 'node:fs';
 import { parseGPX, analyze, planRace, parseDuration, fmtDuration, fmtPace } from '../src/core/index.js';
 
@@ -7,17 +7,18 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i > -1 ? args[i + 1] : def; };
 const file = args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--'))) || 'samples/55km-prenn-trail-summit-2026.gpx';
 const target = opt('target');
-if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stop 2] [--fatigue 10] [--tech smooth|mixed|technical] [--lang vi|en]'); process.exit(1); }
+if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--lang vi|en]'); process.exit(1); }
 
 const r = analyze(parseGPX(fs.readFileSync(file, 'utf8')));
 const p = planRace(r, {
-  targetSec: parseDuration(target), startTime: opt('start', '05:00'), stopSec: +opt('stop', 2) * 60,
+  targetSec: parseDuration(target), startTime: opt('start', '05:00'), stopProfile: opt('stops', 'typical'),
+  stopSec: opt('stop') != null ? +opt('stop') * 60 : null, timeLimitSec: opt('limit') ? parseDuration(opt('limit')) : null,
   fatigue: +opt('fatigue', 10) / 100, technicality: opt('tech', 'mixed'), lang: opt('lang', 'en'),
 });
 const s = p.summary;
-console.log(`${r.name}: SUB ${fmtDuration(s.finishSec)} → finish ${s.finishClock} · flat-equivalent ${fmtPace(s.flatPaceSec)}/km · avg ${fmtPace(s.avgPaceSec)}/km · ${s.kmEffort.toFixed(1)} km-effort`);
+console.log(`${r.name}: SUB ${fmtDuration(s.finishSec)} → finish ${s.finishClock} · stops ${fmtDuration(s.stopsSec)} (${(s.stopShare * 100).toFixed(1)}%) · flat-equivalent ${fmtPace(s.flatPaceSec)}/km · avg ${fmtPace(s.avgPaceSec)}/km · ${s.kmEffort.toFixed(1)} km-effort`);
 console.log('\nAid stations');
-console.table(p.legs.map(l => ({ to: l.to, km: l.endKm.toFixed(1), 'D+': Math.round(l.up), 'D-': Math.round(l.down), moving: fmtDuration(l.movingSec), pace: fmtPace(l.paceSec), arrive: l.arriveClock, 'carry ml': Math.ceil(l.fuel.fluidMl / 50) * 50 })));
+console.table(p.legs.map(l => ({ to: l.to, type: l.stationType || '', stop: l.stopSec ? (l.stopSec / 60).toFixed(1) : '', km: l.endKm.toFixed(1), 'D+': Math.round(l.up), 'D-': Math.round(l.down), moving: fmtDuration(l.movingSec), pace: fmtPace(l.paceSec), arrive: l.arriveClock, 'carry ml': Math.ceil(l.fuel.fluidMl / 50) * 50 })));
 console.log('Climbs');
 console.table(p.climbs.map(c => ({ rank: c.rank, km: `${c.startKm.toFixed(1)}–${c.endKm.toFixed(1)}`, gain: Math.round(c.gain), 'avg %': Math.abs(c.avgGrade).toFixed(1), time: fmtDuration(c.sec), 'm/h': Math.round(c.vam), how: c.mode, at: c.arriveClock })));
 console.log('Advice');

@@ -1,6 +1,6 @@
 /** Race-strategy panel: SUB target → plan, chart, advice, tables, CSV, printable pace band. */
 import {
-  planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS,
+  planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, STATION_TYPES,
 } from '../core/strategy.js';
 import { $, esc, status, downloadBlob, fileStem, hiDpiContext } from './dom.js';
 
@@ -13,7 +13,11 @@ const KIND_LABELS = {
   vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
   en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
 };
-const FIELDS = ['stTarget', 'stStart', 'stStop', 'stFatigue', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
+const FIELDS = ['stTarget', 'stStart', 'stStopProfile', 'stLimit', 'stFatigue', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
+const TYPE_LABELS = {
+  vi: { water: 'Nước', aid: 'Tiếp tế', major: 'Trạm lớn' },
+  en: { water: 'Water', aid: 'Aid', major: 'Major' },
+};
 
 /** "HH:MM" → minutes after start; cut-offs past midnight wrap to the next day. */
 function minutesAfterStart(start, hhmm) {
@@ -27,15 +31,20 @@ function minutesAfterStart(start, hhmm) {
 export class StrategyPanel {
   constructor() {
     this.cutoffs = {};      // station name → "HH:MM"
+    this.types = {};        // station name → water | aid | major
+    this.stopMin = {};      // station name → minutes override
     this.analysis = null;
     this.plan = null;
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
     $('stCsvBtn').addEventListener('click', () => this.downloadCsv());
     $('stPrintBtn').addEventListener('click', () => this.printBand());
     $('stLegs').addEventListener('input', (e) => {
-      if (!e.target.dataset.station) return;
-      this.cutoffs[e.target.dataset.station] = e.target.value;
-      this.#renderMargins();
+      const st = e.target.dataset.station;
+      if (!st) return;
+      if (e.target.dataset.field === 'cutoff') { this.cutoffs[st] = e.target.value; this.#renderMargins(); return; }
+      if (e.target.dataset.field === 'type') this.types[st] = e.target.value;
+      if (e.target.dataset.field === 'stop') this.stopMin[st] = e.target.value.replace(',', '.');
+      this.#keepFocus(() => this.update());
     });
     const cv = $('stChart');
     cv.addEventListener('mousemove', (e) => this.#hover(e));
@@ -60,7 +69,10 @@ export class StrategyPanel {
     return {
       targetSec: parseDuration($('stTarget').value),
       startTime: $('stStart').value || STRATEGY_DEFAULTS.startTime,
-      stopSec: (+$('stStop').value || 0) * 60,
+      stopProfile: $('stStopProfile').value,
+      stationTypes: this.types,
+      stopMinutes: Object.fromEntries(Object.entries(this.stopMin).filter(([, v]) => v !== '' && isFinite(+v))),
+      timeLimitSec: parseDuration($('stLimit').value) || null,
       fatigue: (+$('stFatigue').value || 0) / 100,
       technicality: $('stTech').value,
       carbsPerHour: +$('stCarbs').value || 0,
@@ -93,6 +105,16 @@ export class StrategyPanel {
     this.#drawChart();
   }
 
+  /** Re-render the leg table without losing the field being edited. */
+  #keepFocus(fn) {
+    const a = document.activeElement, key = a && a.dataset && a.dataset.station ? [a.dataset.station, a.dataset.field] : null;
+    const pos = a && typeof a.selectionStart === 'number' ? a.selectionStart : null;
+    fn();
+    if (!key) return;
+    const el = document.querySelector(`#stLegs [data-station="${CSS.escape(key[0])}"][data-field="${key[1]}"]`);
+    if (el) { el.focus(); if (pos !== null && el.setSelectionRange) try { el.setSelectionRange(pos, pos); } catch { /* select */ } }
+  }
+
   // ------------------------------------------------------------ rendering
   #renderSummary() {
     const s = this.plan.summary, o = this.plan.options, en = o.lang === 'en';
@@ -102,8 +124,11 @@ export class StrategyPanel {
       [fmtPace(s.flatPaceSec) + '<small>/km</small>', en ? 'Flat-equivalent pace' : 'Pace quy đổi đường bằng', ''],
       [fmtPace(s.avgPaceSec) + '<small>/km</small>', en ? 'Avg moving pace' : 'Pace di chuyển TB', ''],
       [fmtPace(s.effortPaceSec) + '<small>/km-e</small>', `${en ? 'Per km-effort' : 'Pace km-effort'} (${s.kmEffort.toFixed(1)})`, ''],
-      [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid)` : `Di chuyển + dừng (${s.aidCount} trạm)`, ''],
+      [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid, ${(s.stopShare * 100).toFixed(1)}%)` : `Di chuyển + dừng (${s.aidCount} trạm, ${(s.stopShare * 100).toFixed(1)}%)`, ''],
     ];
+    if (s.limitMarginSec != null) {
+      cards.push([(s.limitMarginSec < 0 ? '−' : '+') + fmtDuration(Math.abs(s.limitMarginSec)), en ? `vs limit ${fmtDuration(o.timeLimitSec)}` : `So với giới hạn ${fmtDuration(o.timeLimitSec)}`, '']);
+    }
     $('stSummary').innerHTML = cards.map(([v, k]) => `<div class="card"><div class="v">${v}</div><div class="k">${esc(k)}</div></div>`).join('');
   }
 
@@ -125,8 +150,9 @@ export class StrategyPanel {
   #renderLegs() {
     const en = this.plan.options.lang === 'en';
     const head = en
-      ? ['Leg', 'Km', 'D+ / D−', 'Moving', 'Pace', 'Terrain', 'Arrive', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
-      : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển', 'Pace', 'Địa hình', 'Đến lúc', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+      ? ['Leg', 'Km', 'D+ / D−', 'Moving', 'Pace', 'Terrain', 'Arrive', 'Station', 'Stop (min)', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
+      : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển', 'Pace', 'Địa hình', 'Đến lúc', 'Loại trạm', 'Dừng (phút)', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+    const TL = TYPE_LABELS[this.plan.options.lang] || TYPE_LABELS.vi;
     const rows = this.plan.legs.map((l) => `<tr>
       <td>${esc(l.from)} → <b>${esc(l.to)}</b></td>
       <td>${l.startKm.toFixed(1)}–${l.endKm.toFixed(1)}</td>
@@ -135,7 +161,9 @@ export class StrategyPanel {
       <td>${fmtPace(l.paceSec)}</td>
       <td>${this.#modeBar(l.modeSec)}</td>
       <td><b>${l.arriveClock}</b></td>
-      <td><input type="text" placeholder="hh:mm" data-station="${esc(l.to)}" value="${esc(this.cutoffs[l.to] || '')}"></td>
+      <td>${l.stationType ? `<select data-station="${esc(l.to)}" data-field="type">${STATION_TYPES.map(t => `<option value="${t}"${t === l.stationType ? ' selected' : ''}>${TL[t]}</option>`).join('')}</select>` : ''}</td>
+      <td>${l.stationType ? `<input type="text" inputmode="decimal" class="stop-min" data-station="${esc(l.to)}" data-field="stop" placeholder="${(l.stopSec / 60).toFixed(1)}" value="${esc(this.stopMin[l.to] ?? '')}">` : ''}</td>
+      <td><input type="text" placeholder="hh:mm" data-station="${esc(l.to)}" data-field="cutoff" value="${esc(this.cutoffs[l.to] || '')}"></td>
       <td class="margin" data-station="${esc(l.to)}"></td>
       <td>${Math.ceil(l.fuel.fluidMl / 50) * 50} ml · ${Math.ceil(l.fuel.carbsG / 5) * 5} g</td>
     </tr>`).join('');

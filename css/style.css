@@ -130,6 +130,8 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px
 .advice .k.climb { background: #ff8a8a; } .advice .k.descent { background: #8ac4ff; } .advice .k.nutrition, .advice .k.logistics { background: #ffd21a; }
 .advice .k.feasibility { background: #ff2a2a; color: #fff; }
 #stLegs input { width: 72px; padding: 3px 5px; font-size: 13px; }
+#stLegs select { width: auto; padding: 3px 4px; font-size: 13px; }
+#stLegs input.stop-min { width: 52px; }
 .margin-ok { color: #2fbf3a; } .margin-warn { color: #ffd21a; } .margin-bad { color: #ff4d4d; font-weight: 700; }
 .modebar { display: inline-flex; width: 90px; height: 8px; border-radius: 2px; overflow: hidden; vertical-align: middle; background: #333; }
 .modebar i { display: block; height: 100%; }

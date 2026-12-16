@@ -26,8 +26,12 @@ export const STRATEGY_DEFAULTS = Object.freeze({
   targetSec: null,        // finish target (s) — or give flatPaceSec instead
   flatPaceSec: null,      // flat-equivalent pace (s/km) — "what if" mode
   startTime: '05:00',     // race start, clock time
-  stopSec: 120,           // time spent at each aid station
-  fatigue: 0.10,          // +10 % slower at the finish than at the start
+  stopProfile: 'typical', // racer | typical | relaxed — see STOP_PROFILES
+  stationTypes: {},       // { 'CP C2': 'major', ... } water | aid | major (default aid)
+  stopMinutes: {},        // per-station override in minutes: { 'CP C2': 8 }
+  stopSec: null,          // legacy: one fixed stop for every station (overrides the profile)
+  fatigue: 0.10,          // slowdown on flat/downhill by 90 % of the course (uphill: half)
+  timeLimitSec: null,     // race time limit, for the finish margin
   technicality: 'mixed',
   binM: 100,
   carbsPerHour: 60,       // g
@@ -36,20 +40,56 @@ export const STRATEGY_DEFAULTS = Object.freeze({
   lang: 'vi',
 });
 
-/** Movement modes by grade (%) — thresholds used for advice and time shares. */
+/**
+ * Movement modes. Uphill, the choice depends on grade AND speed: walking is
+ * more economical than running on steep grades for almost everyone, and a
+ * "run" slower than brisk walking (~1.5–1.6 m/s, the most economical walking
+ * speed on the flat) wastes energy (Ortiz 2017; Giovanelli 2015; via CTS).
+ */
 export const MODES = Object.freeze({
-  hike: 12,        // ≥ 12 %: power-hike
-  mixed: 6,        // 6–12 %: run/walk
-  steepDown: -12,  // ≤ −12 %: controlled descent
+  hike: 15,         // ≥ 15 %: power-hike whatever the speed
+  mixed: 6,         // 6–15 %: run/walk, or hike when slower than walkSpeed
+  walkSpeed: 1.6,   // m/s
+  steepDown: -12,   // ≤ −12 %: controlled descent
 });
 
-export function modeForGrade(g) {
-  if (g >= MODES.hike) return 'hike';
-  if (g >= MODES.mixed) return 'mixed';
-  if (g <= MODES.steepDown) return 'steepDown';
-  if (g < -2) return 'down';
+/** Mode for a stretch at `grade` % travelled at `speedMs` m/s (speed optional). */
+export function modeFor(grade, speedMs = Infinity) {
+  if (grade >= MODES.hike) return 'hike';
+  if (grade >= MODES.mixed) return speedMs < MODES.walkSpeed ? 'hike' : 'mixed';
+  if (grade <= MODES.steepDown) return 'steepDown';
+  if (grade < -2) return 'down';
   return 'run';
 }
+/** Grade-only mode (kept for compatibility). */
+export const modeForGrade = (g) => modeFor(g);
+
+/**
+ * Aid-station stop time (minutes) by runner style and station type.
+ * Coaching guidance: ~2–4 min at a medium (food) station, 5–10 min at a major
+ * one (gear change, food, medical); time-focused runners barely stop, first-
+ * timers build in margin (CT Yeh; CTS; UltraSignup). Stops grow later in the
+ * race (more to eat and fix, slower decisions) — STOP_LATE is an assumption.
+ */
+export const STOP_PROFILES = Object.freeze({
+  racer:   { water: 0.5, aid: 1.5, major: 4 },
+  typical: { water: 1,   aid: 3,   major: 7 },
+  relaxed: { water: 2,   aid: 5,   major: 12 },
+});
+export const STOP_LATE = 0.3;          // +30 % by the finish
+export const STATION_TYPES = ['water', 'aid', 'major'];
+
+/** Planned stop (seconds) at a station of `type`, `progress` (0–1) into the race. */
+export function stopSecFor(profile, type, progress) {
+  const p = STOP_PROFILES[profile] || STOP_PROFILES.typical;
+  return (p[type] ?? p.aid) * 60 * (1 + STOP_LATE * progress);
+}
+
+/** Fatigue shape: ramps to its maximum at 90 % of the course, then plateaus (end-spurt
+ *  in the last 10 %), and is halved uphill, where studies find about half the speed
+ *  loss of flat and downhill sections (Kerhervé et al. 2015, 2016). */
+export const FATIGUE_PLATEAU = 0.9;
+export const UPHILL_FATIGUE = 0.5;
 
 // ------------------------------------------------------------- grade model
 /** Minetti 2002: energy cost of running (J/kg/m) at gradient i (fraction). */
@@ -142,15 +182,24 @@ export function planRace(analysis, options = {}) {
     if (len <= 0) continue;
     const grade = (e[b] - e[a]) / len * 100;
     const factor = gradeFactor(grade, floor);
-    const fat = 1 + o.fatigue * ((dist[a] + dist[b]) / 2) / L;
+    const x = Math.min(1, ((dist[a] + dist[b]) / 2) / (FATIGUE_PLATEAU * L));
+    const fat = 1 + o.fatigue * x * (grade >= 2.5 ? UPHILL_FATIGUE : 1);
     const weight = len / 1000 * factor * fat;
-    bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, factor, fat, weight, mode: modeForGrade(grade) });
+    bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, factor, fat, weight, mode: modeFor(grade) });
     totalWeight += weight;
   }
 
   // 2. aid stations = checkpoints strictly inside the course
-  const aid = (analysis.waypoints || []).filter(w => w.km > 0.2 && w.km < L / 1000 - 0.2);
-  const stopsSec = aid.length * o.stopSec;
+  //    each with its own stop: override > fixed stopSec > runner style × station type × lateness
+  const aid = (analysis.waypoints || []).filter(w => w.km > 0.2 && w.km < L / 1000 - 0.2).map((w) => {
+    const type = STATION_TYPES.includes(o.stationTypes[w.name]) ? o.stationTypes[w.name] : 'aid';
+    const override = +o.stopMinutes[w.name];
+    const stopSec = Number.isFinite(override) && o.stopMinutes[w.name] !== '' && o.stopMinutes[w.name] != null ? override * 60
+      : o.stopSec != null ? o.stopSec
+      : stopSecFor(o.stopProfile, type, w.km * 1000 / L);
+    return { ...w, type, stopSec };
+  });
+  const stopsSec = aid.reduce((t, w) => t + w.stopSec, 0);
 
   // 3. solve for the flat-equivalent pace
   let flatPace;
@@ -167,6 +216,7 @@ export function planRace(analysis, options = {}) {
   for (const bn of bins) {
     bn.sec = bn.weight * flatPace;
     bn.paceSec = bn.sec / ((bn.endM - bn.startM) / 1000);
+    bn.mode = modeFor(bn.grade, 1000 / bn.paceSec);
     cumT.push(cumT[cumT.length - 1] + bn.sec);
   }
   const bounds = [0, ...bins.map(b => b.endM)];
@@ -178,7 +228,7 @@ export function planRace(analysis, options = {}) {
     const f = (m - bounds[lo]) / (bounds[hi] - bounds[lo]);
     return cumT[lo] + f * (cumT[hi] - cumT[lo]);
   };
-  const stopsBefore = (km) => aid.filter(w => w.km < km - 1e-9).length * o.stopSec;
+  const stopsBefore = (km) => aid.filter(w => w.km < km - 1e-9).reduce((t, w) => t + w.stopSec, 0);
   const elapsedAt = (km) => movingAt(km * 1000) + stopsBefore(km);
 
   const upDown = (km0, km1) => {
@@ -203,7 +253,7 @@ export function planRace(analysis, options = {}) {
   });
 
   // 5. legs between aid stations
-  const stations = [{ name: o.lang === 'en' ? 'Start' : 'Xuất phát', km: 0 }, ...aid,
+  const stations = [{ name: o.lang === 'en' ? 'Start' : 'Xuất phát', km: 0, stopSec: 0 }, ...aid,
     { name: o.lang === 'en' ? 'Finish' : 'Về đích', km: L / 1000 }];
   const legs = [];
   for (let k = 1; k < stations.length; k++) {
@@ -214,7 +264,8 @@ export function planRace(analysis, options = {}) {
     legs.push({
       from: A.name, to: B.name, startKm: A.km, endKm: B.km, distKm: B.km - A.km,
       up, down, movingSec,
-      stopSec: isFinish ? 0 : o.stopSec,
+      stopSec: isFinish ? 0 : B.stopSec,
+      stationType: isFinish ? null : B.type,
       arriveSec: elapsedAt(B.km),
       arriveClock: fmtClock(o.startTime, elapsedAt(B.km)),
       paceSec: movingSec / (B.km - A.km),
@@ -233,7 +284,7 @@ export function planRace(analysis, options = {}) {
       paceSec: sec / s.lengthKm,
       arriveClock: fmtClock(o.startTime, elapsedAt(s.startKm)),
       mode: s.type === 'climb'
-        ? (Math.abs(s.avgGrade) >= MODES.hike ? 'hike' : Math.abs(s.avgGrade) >= MODES.mixed ? 'mixed' : 'run')
+        ? modeFor(Math.abs(s.avgGrade), s.lengthKm * 1000 / sec)
         : (s.avgGrade <= MODES.steepDown ? 'steepDown' : 'down'),
       fiets: s.fiets,
     };
@@ -258,6 +309,8 @@ export function planRace(analysis, options = {}) {
   const modeTotal = modeSecs(0, L / 1000);
   const summary = {
     finishSec, movingSec, stopsSec, aidCount: aid.length,
+    stopShare: stopsSec / finishSec,
+    limitMarginSec: o.timeLimitSec ? o.timeLimitSec - finishSec : null,
     finishClock: fmtClock(o.startTime, finishSec),
     flatPaceSec: flatPace,
     avgPaceSec: movingSec / (L / 1000),
@@ -285,8 +338,14 @@ const T = {
     gap: (p) => `Đoạn dài nhất giữa hai trạm: ${p.from} → ${p.to}, ${p.dist} km, +${p.up} m, khoảng ${p.time}. Mang đủ ít nhất ${p.fluid} ml nước và ${p.carbs} g carb.`,
     backHeavy: (p) => `Nửa sau nặng hơn: ${p}% tổng độ cao leo nằm sau nửa đường. Tiết kiệm sức ở nửa đầu.`,
     frontHeavy: (p) => `Nửa đầu nặng hơn: ${p}% tổng độ cao leo nằm trong nửa đầu. Đừng hoảng nếu bị chậm so với tốc độ trung bình ở đầu đường.`,
-    hikeShare: (p) => `Khoảng ${p.hike}% thời gian là đi bộ dốc và ${p.mixed}% chạy xen đi bộ. Luyện power-hike trong các buổi tập dài.`,
-    fuel: (p) => `Dinh dưỡng cả cuộc đua (hướng dẫn chung): khoảng ${p.carbs} g carb (${p.cph} g/h), ${p.fluid} l nước (${p.fph} ml/h), ${p.na} mg natri. Tăng lượng nước nếu trời nóng.`,
+    hikeShare: (p) => `Khoảng ${p.hike}% thời gian là đi bộ dốc${p.mixed ? ` và ${p.mixed}% chạy xen đi bộ` : ''}. Luyện power-hike trong các buổi tập dài.`,
+    fuel: (p) => `Dinh dưỡng cả cuộc đua (hướng dẫn chung): khoảng ${p.carbs} g carb (${p.cph} g/h), ${p.fluid} l nước (${p.fph} ml/h), ${p.na} mg natri (≈ ${p.naL} mg/l; khuyến nghị > 575 mg/l). Nhiều người thực tế chỉ ăn được 20–60 g carb/h: tập ăn uống trong các buổi chạy dài trước khi đặt mục tiêu ${p.cph} g/h. Tăng lượng nước nếu trời nóng.`,
+    stops: (p) => `Thời gian dừng ở ${p.n} trạm: ${p.total} (${p.pct}% tổng thời gian, kiểu "${p.style}"). Mỗi phút dừng thêm ở mỗi trạm là +${p.n} phút về đích. Nghĩ trước việc cần làm khi còn 10–20 phút nữa tới trạm, và ăn trong lúc đi bộ rời trạm.`,
+    limit: (p) => `Giới hạn thời gian ${p.limit}: kế hoạch về đích sớm hơn ${p.margin}.`,
+    limitTight: (p) => `Cảnh báo: kế hoạch chỉ sớm hơn giới hạn ${p.limit} là ${p.margin}. Hãy rút ngắn thời gian dừng và kiểm tra cut-off từng trạm.`,
+    limitOver: (p) => `Kế hoạch vượt giới hạn thời gian ${p.limit} khoảng ${p.margin}: mục tiêu này không đủ để hoàn thành.`,
+    even: () => `Giữ nỗ lực đều thay vì tốc độ đều: chậm trên dốc, không tăng tốc đột ngột. Ở UTMB, phân phối tốc độ đều đi kèm thời gian về đích tốt hơn.`,
+    downhill: () => `Kỹ năng xuống dốc quyết định thành tích: người về đích nhanh hơn chạy xuống dốc nhanh hơn một cách tương đối, còn lên dốc thì chậm hơn. Hãy tập xuống dốc trên địa hình giống đường đua.`,
     fatigue: (p) => `Kế hoạch đã tính mức hao hụt sức ${p.pct}%: nửa sau mất ${p.second}, so với ${p.first} ở nửa đầu.`,
   },
   en: {
@@ -300,8 +359,14 @@ const T = {
     gap: (p) => `Longest stretch between aid stations: ${p.from} → ${p.to}, ${p.dist} km, +${p.up} m, about ${p.time}. Carry at least ${p.fluid} ml of fluid and ${p.carbs} g of carbs.`,
     backHeavy: (p) => `Back-loaded course: ${p}% of the climbing comes after halfway. Save energy in the first half.`,
     frontHeavy: (p) => `Front-loaded course: ${p}% of the climbing is in the first half. Don't panic if you are slower than average early on.`,
-    hikeShare: (p) => `About ${p.hike}% of your time is power-hiking and ${p.mixed}% run/walk. Practise power-hiking on long training runs.`,
-    fuel: (p) => `Race nutrition (general guidance): about ${p.carbs} g carbs (${p.cph} g/h), ${p.fluid} l fluid (${p.fph} ml/h), ${p.na} mg sodium. Drink more in the heat.`,
+    hikeShare: (p) => `About ${p.hike}% of your time is power-hiking${p.mixed ? ` and ${p.mixed}% run/walk` : ''}. Practise power-hiking on long training runs.`,
+    fuel: (p) => `Race nutrition (general guidance): about ${p.carbs} g carbs (${p.cph} g/h), ${p.fluid} l fluid (${p.fph} ml/h), ${p.na} mg sodium (≈ ${p.naL} mg/l; guidance is > 575 mg/l). Many runners only manage 20–60 g carbs/h in races: train your gut on long runs before aiming for ${p.cph} g/h. Drink more in the heat.`,
+    stops: (p) => `Stops at ${p.n} aid stations: ${p.total} (${p.pct}% of your time, "${p.style}" style). Every extra minute per station adds ${p.n} min to your finish. Plan your tasks 10–20 min before each station, and eat while walking out.`,
+    limit: (p) => `Time limit ${p.limit}: the plan finishes ${p.margin} inside it.`,
+    limitTight: (p) => `Warning: the plan is only ${p.margin} inside the ${p.limit} limit. Shorten your stops and check each station's cut-off.`,
+    limitOver: (p) => `The plan exceeds the ${p.limit} time limit by about ${p.margin}: this target is not enough to finish.`,
+    even: () => `Keep effort even rather than pace: slow down on climbs and avoid surges. At UTMB, even pacing goes with faster finishing times.`,
+    downhill: () => `Descending skill matters: faster finishers run downhill relatively faster and uphill relatively slower. Practise descents on race-like terrain.`,
     fatigue: (p) => `The plan includes ${p.pct}% fatigue drift: the second half takes ${p.second} vs ${p.first} for the first.`,
   },
 };
@@ -366,7 +431,28 @@ export function adviseRace(analysis, plan) {
 
   add('nutrition', 3, L.fuel({
     carbs: f0(s.fuel.carbsG), cph: o.carbsPerHour, fluid: (s.fuel.fluidMl / 1000).toFixed(1), fph: o.fluidPerHour, na: f0(s.fuel.sodiumMg),
+    naL: o.fluidPerHour > 0 ? f0(o.sodiumPerHour / o.fluidPerHour * 1000) : '–',
   }));
+
+  // aid-station time budget
+  if (s.aidCount > 0) {
+    const style = { vi: { racer: 'thi đấu', typical: 'phổ biến', relaxed: 'thong thả' }, en: { racer: 'racer', typical: 'typical', relaxed: 'relaxed' } }[o.lang === 'en' ? 'en' : 'vi'];
+    add('logistics', 3, L.stops({
+      n: s.aidCount, total: fmtDuration(s.stopsSec), pct: (s.stopShare * 100).toFixed(1),
+      style: o.stopSec != null ? `${Math.round(o.stopSec / 60)} min` : style[o.stopProfile] || o.stopProfile,
+    }));
+  }
+
+  // time limit
+  if (s.limitMarginSec != null) {
+    const p = { limit: fmtDuration(o.timeLimitSec), margin: fmtDuration(Math.abs(s.limitMarginSec)) };
+    if (s.limitMarginSec < 0) add('feasibility', 1, L.limitOver(p));
+    else if (s.limitMarginSec < Math.max(1800, 0.05 * o.timeLimitSec)) add('feasibility', 1, L.limitTight(p));
+    else add('overview', 2, L.limit(p));
+  }
+
+  add('pacing', 3, L.even());
+  if (plan.descents.length) add('training', 4, L.downhill());
 
   return out.sort((a, b) => a.priority - b.priority);
 }

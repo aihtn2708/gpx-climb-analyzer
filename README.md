@@ -56,7 +56,7 @@ Map tiles and the DEM button need internet; everything else works offline (fonts
 npm test                                   # unit + regression tests (node:test)
 npm run climbs -- path/to/course.gpx       # print the climb table for any GPX
 npm run climbs -- course.gpx --descents    # include descents
-npm run plan -- course.gpx --target 9:00   # race plan for a SUB target (--start 05:00 --stop 2 --fatigue 10 --tech mixed --lang vi)
+npm run plan -- course.gpx --target 9:00   # race plan for a SUB target (--start 05:00 --stops typical --limit 18:00 --fatigue 10 --tech mixed --lang vi)
 ```
 
 ## Backend: analysis engine
@@ -209,8 +209,22 @@ Then `adviseRace(analysis, plan)` reads the finished numbers and adds `plan.advi
 > time = *p* × km × **gradeFactor**(grade) × **fatigue**(x)
 
 - **gradeFactor**: the energy cost of running at that gradient, relative to flat, from Minetti et al. (2002): *C(i) = 155.4i⁵ − 30.4i⁴ − 43.3i³ + 46.3i² + 19.5i + 3.6* J/kg/m, divided by 3.6. At 12% it is 1.8× flat, at 18% 2.3×, at 25% 3.0×. On descents the curve would allow unrealistic speeds on trails, so the factor has a floor set by technicality: `smooth` 0.7, `mixed` 0.8 (default), `technical` 0.95.
-- **fatigue**: a linear drift from 1 at the start to 1 + `fatigue` at the finish (default 10%).
-- *p* is the **flat-equivalent pace**. Aid-station stops (`stopSec` × number of checkpoints, default 2 min) are added on top.
+- **fatigue**: a drift from 1 at the start to 1 + `fatigue` (default 10%), reached at 90% of the course and then held flat. Uphill bins get half of it. This follows GPS studies of mountain ultras: runners slow down until about 70–90% of the race and speed up again in the last 10%. Speed loss was −2.9% on flat, −2.6% downhill and only −1.3% uphill in one study, and greater on flat and downhill than uphill in another [[5]](#references) [[6]](#references).
+- *p* is the **flat-equivalent pace**. Aid-station stops are added on top (see below).
+
+**Aid-station stops.** A fixed stop at every checkpoint is unrealistic: a water point, a food station and a drop-bag station take very different times, and so do different runners. Each station's stop is
+
+> stop = **base**(runner style, station type) × (1 + 0.3 × progress)
+
+| Runner style | water | aid (default) | major |
+|---|---|---|---|
+| `racer` | 0.5 min | 1.5 min | 4 min |
+| `typical` (default) | 1 min | 3 min | 7 min |
+| `relaxed` | 2 min | 5 min | 12 min |
+
+The bases follow coaching guidance: about 2–4 min at a medium station with food and supplies, and 5–10 min at a major one with gear change, food and medical [[1]](#references). Time-focused runners barely stop, while first-timers build in margin, including extra time at aid stations [[2]](#references). Some runners cap every stop at 5 min, or 10 at most [[3]](#references). The +30% by the finish is an assumption: later stops involve more eating and fixing, and slower decisions. You can set each station's type and override its minutes in the plan table (`stationTypes`, `stopMinutes`), or use one fixed `stopSec` for all.
+
+For scale, one CTS coach's athlete was stationary for fewer than 60 of 1,062 minutes, moving 94.4% of the race [[4]](#references). On Prenn at sub 9:00, the `typical` style gives 20 min (3.8%), `racer` 10 min (1.9%) and `relaxed` 34 min (6.3%).
 
 The total time is linear in *p*, so a target has exactly one solution: *p* = (target − stops) / Σ weights. Every other number follows from *p*. Giving `flatPaceSec` instead runs it the other way ("what finish time does a 7:30 flat pace give?").
 
@@ -224,10 +238,10 @@ The total time is linear in *p*, so a target has exactly one solution: *p* = (ta
 | `splits` | every km: D+/D−, split, pace, elapsed, clock |
 | `advice` | prioritised, rule-based tips in Vietnamese or English (see below) |
 
-**Movement modes** by grade: run < 6% · run/walk 6–12% · power-hike ≥ 12% · downhill · steep descent ≤ −12%.
+**Movement modes** depend on grade **and** planned speed: run < 6% · run/walk 6–15% · power-hike ≥ 15%, **or** on 6–15% when the planned speed is below 1.6 m/s (≈ 10:25/km) · downhill · steep descent ≤ −12%. On steep trails almost everyone is better off hiking. On the flat, the most economical walking speed is about 1.5–1.6 m/s, so "running" slower than that wastes energy [[7]](#references).
 
 **Advice rules.**
-- an overview of what the target requires;
+- an overview of what the target requires, plus the margin against the race time limit if one is given (a warning when it's under 30 min or 5%, an error when the plan exceeds it);
 - a feasibility warning when the flat-equivalent pace is faster than 4:00/km or slower than 11:00/km;
 - the planned arrival at the first aid station (don't start too fast);
 - the two hardest climbs (by FIETS): time, climb rate, how to move, start clock, and poles when power-hiking ≥ 200 m;
@@ -236,11 +250,31 @@ The total time is linear in *p*, so a target has exactly one solution: *p* = (ta
 - whether the climbing is front- or back-loaded;
 - the share of time spent hiking, as a training note;
 - the effect of fatigue drift;
-- total nutrition (default 60 g carbs, 500 ml fluid and 400 mg sodium per hour; general guidance only).
+- the aid-station time budget: total stop time, its share of the race, and the fact that 1 extra minute per station costs *n* minutes;
+- keep effort even rather than pace: even pacing goes with faster UTMB finishes [[8]](#references);
+- train descents: better finishers run downhill relatively faster [[9]](#references);
+- total nutrition (default 60 g carbs, 500 ml fluid and 400 mg sodium per hour) with sodium per litre. The ISSN suggests more than 575 mg/l [[10]](#references). 60–90 g/h of carbs is the common recommendation, but observed intakes are often 22–63 g/h, so the advice says to train the gut first [[11]](#references). General guidance only.
 
-**Prenn 55K, sub 9:00, start 05:00:** flat-equivalent 7:54/km, average 10:05/km, 6:59 per km-effort. Planned arrivals: CP L1 06:16, CP C1 07:07, CP C2 08:10, CP 14 09:39, CP15 11:31, CP16 12:37, finish 14:00. The km 19–22 climb is a power-hike of about 41 min at ≈ 474 m/h.
+**Prenn 55K, sub 9:00, start 05:00, `typical` stops, 18:00 limit:** flat-equivalent 7:51/km, average 9:55/km, 6:53 per km-effort, 20 min of stops, 9:00 inside the limit. Planned arrivals: CP L1 06:15, CP C1 07:07, CP C2 08:11, CP 14 09:39, CP15 11:31, CP16 12:37, finish 14:00. The km 19–22 climb is a power-hike of about 40 min at ≈ 485 m/h.
+
+The official ITRA course is 51.43 km with +2,127 m, a 05:00 start, an 18:00 time limit and 6 aid stations [[12]](#references). The GPX gives 52.35 km and +2,318 m after smoothing, and the app finds the same 6 checkpoints.
 
 The model is a planning aid, not a prediction. It does not know about heat, night sections, technical footing beyond the descent floor, or the runner's own strengths, so adjust it with your experience.
+
+#### References
+
+1. CT Yeh — *Ultramarathon Time Management: Calculating Cutoff Times and Aid Station Stops* — https://ctyeh.com/articles/5216?lang=en
+2. CTS (TrainRight) — *How to Build an Ultramarathon Race Strategy* — https://trainright.com/how-to-build-an-ultramarathon-race-strategy/
+3. UltraSignup Trailhead — aid-station strategy for a first ultra — https://trailhead.ultrasignup.com/?p=11614
+4. CTS (TrainRight) — *Pacing for endurance events: 6 things you need to know* — https://trainright.com/pacing-endurance-events-6-things-need-know/
+5. Kerhervé et al. (2015) *The Dynamics of Speed Selection and Psycho-Physiological Load during a Mountain Ultramarathon*, PLOS One — https://pmc.ncbi.nlm.nih.gov/articles/PMC4687124
+6. Kerhervé et al. (2016) *Pacing during an ultramarathon running event in hilly terrain*, PeerJ 4:e2591 — https://peerj.com/articles/2591
+7. CTS (TrainRight) — *The science behind when to run vs. when to hike* (summarising Ortiz et al. 2017 and Giovanelli et al. 2015) — https://trainright.com/the-science-behind-when-to-run-vs-when-to-hike/
+8. *Even Pacing Is Associated with Faster Finishing Times in Ultramarathon Distance Trail Running — UTMB 2008–2019* — https://pmc.ncbi.nlm.nih.gov/articles/PMC7578994
+9. Genitrini et al. (2022) *Downhill Sections Are Crucial for Performance in Trail Running Ultramarathons*, J Funct Morphol Kinesiol — https://pmc.ncbi.nlm.nih.gov/articles/PMC9680470
+10. Tiller et al. (2019) *ISSN Position Stand: nutritional considerations for single-stage ultra-marathon training and racing* — https://pmc.ncbi.nlm.nih.gov/articles/PMC6839090/
+11. Wardenaar et al. (2018) *Real-Time Observations of Food and Fluid Timing During a 120 km Ultramarathon*, Front. Nutr. — https://www.frontiersin.org/articles/10.3389/fnut.2018.00032/full
+12. ITRA — Prenn Trail Summit 2026, 55KM The Challengers — https://itra.run/Races/RaceDetails/Prenn.Trail.Summit.55KM...THE.CHALLENGERS/2026/113651
 
 ### Data model
 

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseGPX, analyze } from '../src/core/index.js';
 import {
-  planRace, gradeFactor, minettiCost, parseDuration, parsePace, fmtDuration, fmtPace, fmtClock, modeForGrade, TECHNICALITY,
+  planRace, gradeFactor, minettiCost, parseDuration, parsePace, fmtDuration, fmtPace, fmtClock, modeForGrade, modeFor,
+  stopSecFor, STOP_PROFILES, TECHNICALITY,
 } from '../src/core/strategy.js';
 import { synthPoints, near } from './helpers.js';
 
@@ -73,8 +74,8 @@ test('fatigue slows the second half relative to the first', () => {
   const flat = analyze({ points: synthPoints(20_000, () => 100) });
   const p0 = planRace(flat, { targetSec: 7200, fatigue: 0 }), p2 = planRace(flat, { targetSec: 7200, fatigue: 0.2 });
   assert.ok(near(p0.summary.firstHalfSec, p0.summary.secondHalfSec, 1));
-  // linear drift 1 → 1.2: halves average 1.05 vs 1.15 → second half ≈ 9.5% slower
-  assert.ok(near(p2.summary.secondHalfSec / p2.summary.firstHalfSec, 1.15 / 1.05, 0.01));
+  // drift ramps to its maximum at 90 % then plateaus: halves average 1.0556 vs 1.1644 → ≈ 10.3 % slower
+  assert.ok(near(p2.summary.secondHalfSec / p2.summary.firstHalfSec, 1.1644 / 1.0556, 0.01));
 });
 
 test('advice: covers overview, climbs, logistics and nutrition in both languages', () => {
@@ -87,4 +88,46 @@ test('advice: covers overview, climbs, logistics and nutrition in both languages
 
 test('target shorter than stops is rejected', () => {
   assert.throws(() => planRace(prenn, { targetSec: 300, stopSec: 120 }), /shorter than the aid-station stops/);
+});
+
+test('stop model: racer < typical < relaxed, later stations longer, types and overrides', () => {
+  const plans = ['racer', 'typical', 'relaxed'].map(stopProfile => planRace(prenn, { targetSec: 9 * 3600, stopProfile }));
+  assert.ok(plans[0].summary.stopsSec < plans[1].summary.stopsSec && plans[1].summary.stopsSec < plans[2].summary.stopsSec);
+  plans.forEach(p => assert.ok(near(p.summary.finishSec, 9 * 3600, 0.5), 'still hits the target'));
+  const a = plans[1].aid;
+  assert.ok(a[a.length - 1].stopSec > a[0].stopSec, 'later stops are longer');
+  assert.equal(stopSecFor('typical', 'aid', 0), STOP_PROFILES.typical.aid * 60);
+  const p = planRace(prenn, { targetSec: 9 * 3600, stationTypes: { 'CP C2': 'major', 'CP L1': 'water' }, stopMinutes: { CP15: 10 } });
+  const by = Object.fromEntries(p.aid.map(w => [w.name, w]));
+  assert.equal(by['CP C2'].type, 'major');
+  assert.ok(by['CP C2'].stopSec > by['CP C1'].stopSec && by['CP L1'].stopSec < by['CP C1'].stopSec);
+  assert.equal(by.CP15.stopSec, 600);
+  assert.equal(p.legs.find(l => l.to === 'CP15').stopSec, 600);
+  // legacy fixed stop
+  assert.equal(planRace(prenn, { targetSec: 9 * 3600, stopSec: 120 }).summary.stopsSec, 720);
+});
+
+test('fatigue is halved uphill and plateaus after 90 % of the course', () => {
+  const p = planRace(prenn, { targetSec: 9 * 3600, fatigue: 0.2 });
+  const late = p.bins.filter(b => b.startM > 0.92 * p.bins.at(-1).endM);
+  late.forEach(b => assert.ok(near(b.fat, b.grade >= 2.5 ? 1.1 : 1.2, 1e-9)));
+});
+
+test('run/hike depends on speed: hike when slower than brisk walking', () => {
+  assert.equal(modeFor(8, 3), 'mixed');
+  assert.equal(modeFor(8, 1.2), 'hike');
+  assert.equal(modeFor(16, 4), 'hike');
+  assert.equal(modeForGrade(8), 'mixed');
+  const fast = planRace(prenn, { targetSec: 5 * 3600 }), slow = planRace(prenn, { targetSec: 12 * 3600 });
+  assert.ok(slow.summary.modeShare.hike > fast.summary.modeShare.hike);
+});
+
+test('time limit: margin, and warnings when tight or over', () => {
+  const ok = planRace(prenn, { targetSec: 9 * 3600, timeLimitSec: 18 * 3600 });
+  assert.ok(near(ok.summary.limitMarginSec, 9 * 3600, 0.5));
+  assert.ok(!ok.advice.some(a => a.kind === 'feasibility' && /limit|giới hạn/.test(a.text)));
+  const tight = planRace(prenn, { targetSec: 17.8 * 3600, timeLimitSec: 18 * 3600, lang: 'en' });
+  assert.ok(tight.advice.some(a => a.kind === 'feasibility' && /inside the 18:00 limit/.test(a.text)));
+  const over = planRace(prenn, { targetSec: 18.5 * 3600, timeLimitSec: 18 * 3600, lang: 'en' });
+  assert.ok(over.advice.some(a => /exceeds the 18:00 time limit/.test(a.text)));
 });
