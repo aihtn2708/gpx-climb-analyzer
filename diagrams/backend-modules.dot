@@ -3,7 +3,7 @@ digraph modules {
   graph [rankdir=TB, fontname="Helvetica", fontsize=16, labelloc=t, pad=0.25, nodesep=0.3, ranksep=0.35];
   node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, margin="0.2,0.08", fillcolor="#f3f4f6", color="#9ca3af"];
   edge  [color="#6b7280", arrowsize=0.7, fontname="Helvetica", fontsize=10, fontcolor="#6b7280"];
-  graph [newrank=true, label=<<b>Backend modules</b><br/><font point-size="11" color="#6b7280">arrow = imports</font><br/> >, compound=true];
+  graph [newrank=true, label=<<b>Backend modules</b><br/><font point-size="11" color="#6b7280">arrow = imports · dashed = network (Open-Meteo)</font><br/> >, compound=true];
   users [label="UI · CLI · tests"];
   index [label="index.js", fillcolor="#e2e8f0", color="#475569"];
   subgraph cluster_core {
@@ -12,6 +12,8 @@ digraph modules {
     strategy [label="strategy.js", fillcolor="#fce7f3", color="#db2777"];
     export   [label="plan-export.js", fillcolor="#fce7f3", color="#db2777"];
     card     [label="race-card.js", fillcolor="#fce7f3", color="#db2777"];
+    daylight [label="daylight.js", fillcolor="#fce7f3", color="#db2777"];
+    weather  [label="weather.js", fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
     dem      [label="dem.js",      fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
     profile  [label="profile.js",  fillcolor="#dcfce7", color="#16a34a"];
     segments [label="segments.js", fillcolor="#ffedd5", color="#ea580c"];
@@ -24,9 +26,10 @@ digraph modules {
   users -> index;
   index -> analyze [lhead=cluster_core, label=" re-exports all"];
   analyze -> profile; analyze -> segments; analyze -> waypoints;
-  strategy -> profile; dem -> profile; export -> strategy;
+  strategy -> profile; strategy -> daylight; strategy -> weather [style=dashed, arrowhead=none, label=" data"]; dem -> profile; export -> strategy; card -> export;
   segments -> stats; profile -> geo; waypoints -> geo;
   {rank=same; export; card}
+  {rank=same; daylight; weather}
   {rank=same; analyze; strategy; dem}
   {rank=same; profile; segments; waypoints}
   {rank=same; stats; geo; gpx; grades}

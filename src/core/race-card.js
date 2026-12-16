@@ -20,6 +20,7 @@ const T = {
     r2: (km, t) => `Dốc gắt nhất km ${km}: đi bộ dốc, dùng gậy, ~${t}.`,
     r3: (a, b, ml) => `Chặng dài nhất ${a}→${b}: mang ≥ ${ml} ml.`,
     r4: (g) => `Ăn ${g} g carb/giờ: đều đặn mỗi 20–30′, đừng đợi đói.`,
+    r5: (a, b, f, t) => `Bật đèn đầu km ${a}–${b} (${f}–${t}).`,
     gelNote: (g) => `gel = ${g} g carb`,
     hint: 'Cắt theo viền ngoài · gấp đôi theo đường nét đứt ở giữa · bỏ vào túi zip chống nước',
     total: 'Tổng',
@@ -32,6 +33,7 @@ const T = {
     r2: (km, t) => `Hardest climb km ${km}: power-hike, poles, ~${t}.`,
     r3: (a, b, ml) => `Longest leg ${a}→${b}: carry ≥ ${ml} ml.`,
     r4: (g) => `Eat ${g} g carbs/h: every 20–30′, don't wait for hunger.`,
+    r5: (a, b, f, t) => `Headlamp on km ${a}–${b} (${f}–${t}).`,
     gelNote: (g) => `gel = ${g} g carbs`,
     hint: 'Cut along the outer line · fold on the dashed middle line · keep it in a zip bag',
     total: 'Total',
@@ -135,7 +137,9 @@ function back(rec, plan, L, gelCarbs, size) {
   const first = rec.stations[0];
   const hardest = rec.climbs.slice().sort((a, b) => b.gain * b.gain / b.lengthKm - a.gain * a.gain / a.lengthKm)[0];
   const longest = rec.stations.slice(0, -1).length ? rec.stations.slice().sort((a, b) => b.movingSec - a.movingSec)[0] : null;
+  const dk = rec.daylight && rec.daylight.dark.length ? rec.daylight.dark : [];
   const reminders = [
+    ...dk.map(d => L.r5(d.fromKm.toFixed(1), d.toKm.toFixed(1), d.from, d.to)),
     rec.stations.length > 1 ? L.r1(shortName(first.name), first.arriveClock) : null,
     hardest ? L.r2(`${hardest.startKm.toFixed(0)}–${hardest.endKm.toFixed(0)}`, hardest.time) : null,
     longest && rec.stations.length > 1 ? L.r3(shortName(longest.from), shortName(longest.name), longest.carryFluidMl) : null,

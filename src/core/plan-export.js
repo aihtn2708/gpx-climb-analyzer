@@ -55,7 +55,7 @@ export function planRecord(analysis, plan, extra = {}) {
   const stations = plan.legs.map((l) => {
     const leaveSec = l.arriveSec + l.stopSec;
     return {
-      name: l.to, from: l.from, type: l.stationType, km: r2(l.endKm), legKm: r2(l.distKm),
+      key: l.key, name: l.to, from: l.from, type: l.stationType, locked: !!l.locked, km: r2(l.endKm), legKm: r2(l.distKm),
       up: r0(l.up), down: r0(l.down),
       movingSec: r0(l.movingSec), moving: fmtDuration(l.movingSec), pace: fmtPace(l.paceSec),
       arriveSec: r0(l.arriveSec), arrive: fmtDuration(l.arriveSec), arriveClock: l.arriveClock,
@@ -63,6 +63,7 @@ export function planRecord(analysis, plan, extra = {}) {
       cutoff: cut[l.to] || null,
       carryFluidMl: Math.ceil(l.fuel.fluidMl / 50) * 50, carryCarbsG: Math.ceil(l.fuel.carbsG / 5) * 5,
       modeShare: Object.fromEntries(Object.entries(l.modeSec).map(([k, v]) => [k, r2(v / Math.max(1, l.movingSec))])),
+      weather: l.weather ? { tempC: l.weather.tempC, apparentC: l.weather.apparentC, precipProb: l.weather.precipProb ?? null, precipMm: l.weather.precipMm ?? null, windKmh: l.weather.windKmh } : null,
     };
   });
   const seg = (c) => ({
@@ -80,7 +81,7 @@ export function planRecord(analysis, plan, extra = {}) {
     settings: {
       target: fmtDuration(o.targetSec || s.finishSec), targetSec: o.targetSec || null, startTime: start,
       stopProfile: o.stopProfile, fixedStopSec: o.stopSec, stationTypes: o.stationTypes, stopMinutes: o.stopMinutes,
-      fatigue: o.fatigue, technicality: o.technicality, timeLimit: o.timeLimitSec ? fmtDuration(o.timeLimitSec) : null,
+      fatigue: o.fatigue, climbEffort: o.climbEffort || 0, legTimes: o.legTimes || {}, date: o.date || null, technicality: o.technicality, timeLimit: o.timeLimitSec ? fmtDuration(o.timeLimitSec) : null,
       carbsPerHour: o.carbsPerHour, fluidPerHour: o.fluidPerHour, sodiumPerHour: o.sodiumPerHour, lang: o.lang,
     },
     summary: {
@@ -92,6 +93,8 @@ export function planRecord(analysis, plan, extra = {}) {
       modeShare: Object.fromEntries(Object.entries(s.modeShare).map(([k, v]) => [k, r2(v)])),
       fuel: { carbsG: r0(s.fuel.carbsG), fluidMl: r0(s.fuel.fluidMl), sodiumMg: r0(s.fuel.sodiumMg) },
     },
+    daylight: plan.daylight ? { date: o.date, utcOffset: plan.daylight.utcOffset, ...plan.daylight.clocks, dark: plan.daylight.dark.map(d => ({ fromKm: r2(d.fromKm), toKm: r2(d.toKm), from: d.fromClock, to: d.toClock })) } : null,
+    weather: o.weatherMeta ? { source: o.weatherMeta.kind, date: o.weatherMeta.date } : null,
     stations,
     climbs: plan.climbs.map(seg),
     descents: plan.descents.map(seg),

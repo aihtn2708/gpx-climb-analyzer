@@ -14,6 +14,8 @@
  *   flat-equivalent pace that hits it: everything else derives from that.
  */
 import { indexAtKm } from './profile.js';
+import { sunTimes, guessUtcOffset, darkSections, fmtMinutes } from './daylight.js';
+import { weatherSummary } from './weather.js';
 
 // ------------------------------------------------------------------ options
 export const TECHNICALITY = Object.freeze({
@@ -30,7 +32,13 @@ export const STRATEGY_DEFAULTS = Object.freeze({
   stationTypes: {},       // { 'CP C2': 'major', ... } water | aid | major (default aid)
   stopMinutes: {},        // per-station override in minutes: { 'CP C2': 8 }
   stopSec: null,          // legacy: one fixed stop for every station (overrides the profile)
-  fatigue: 0.10,          // slowdown on flat/downhill by 90 % of the course (uphill: half)
+  fatigue: 0.10,          // split strategy: + positive split (slowdown by 90 % of the course, half uphill), 0 even, − negative split
+  climbEffort: 0,         // runner type: −1 conserve on climbs · 0 balanced · +1 push on climbs (Garmin "uphill effort")
+  legTimes: {},           // fixed moving time (s) per leg, keyed by leg end ('CP C2', or '__finish'); the rest rebalances
+  date: null,             // race date 'YYYY-MM-DD' (daylight, weather)
+  utcOffset: null,        // hours; default: guessed from longitude
+  weather: null,          // [{key, tempC, apparentC, precipProb, precipMm, windKmh}] from fetchLegWeather()
+  weatherMeta: null,      // {kind: 'forecast'|'recorded'|'last-year', date}
   timeLimitSec: null,     // race time limit, for the finish margin
   technicality: 'mixed',
   binM: 100,
@@ -89,6 +97,9 @@ export function stopSecFor(profile, type, progress) {
  *  in the last 10 %), and is halved uphill, where studies find about half the speed
  *  loss of flat and downhill sections (Kerhervé et al. 2015, 2016). */
 export const FATIGUE_PLATEAU = 0.9;
+/** Runner type: each step of climbEffort changes the extra cost of climbing by 15 %. */
+export const CLIMB_EFFORT_STEP = 0.15;
+export const FINISH_KEY = '__finish';
 export const UPHILL_FATIGUE = 0.5;
 
 // ------------------------------------------------------------- grade model
@@ -172,24 +183,7 @@ export function planRace(analysis, options = {}) {
   const L = dist[n - 1];  // end of the 10 m grid (≤ 10 m short of profile.total): bins cover exactly [0, L]
   const floor = TECHNICALITY[o.technicality] ?? TECHNICALITY.mixed;
 
-  // 1. bins with their weight (time per second of flat pace)
-  const w = Math.max(1, Math.round(o.binM / prof.step));
-  const bins = [];
-  let totalWeight = 0;
-  for (let a = 0; a < n - 1; a += w) {
-    const b = Math.min(n - 1, a + w);
-    const len = dist[b] - dist[a];
-    if (len <= 0) continue;
-    const grade = (e[b] - e[a]) / len * 100;
-    const factor = gradeFactor(grade, floor);
-    const x = Math.min(1, ((dist[a] + dist[b]) / 2) / (FATIGUE_PLATEAU * L));
-    const fat = 1 + o.fatigue * x * (grade >= 2.5 ? UPHILL_FATIGUE : 1);
-    const weight = len / 1000 * factor * fat;
-    bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, factor, fat, weight, mode: modeFor(grade) });
-    totalWeight += weight;
-  }
-
-  // 2. aid stations = checkpoints strictly inside the course
+  // 1a. aid stations = checkpoints strictly inside the course
   //    each with its own stop: override > fixed stopSec > runner style × station type × lateness
   const aid = (analysis.waypoints || []).filter(w => w.km > 0.2 && w.km < L / 1000 - 0.2).map((w) => {
     const type = STATION_TYPES.includes(o.stationTypes[w.name]) ? o.stationTypes[w.name] : 'aid';
@@ -201,20 +195,64 @@ export function planRace(analysis, options = {}) {
   });
   const stopsSec = aid.reduce((t, w) => t + w.stopSec, 0);
 
-  // 3. solve for the flat-equivalent pace
+  // 1. bins with their weight (time per second of flat pace); bins break exactly at aid stations
+  const cuts = aid.map(w => Math.round(w.km * 1000 / prof.step)).filter(i => i > 0 && i < n - 1).sort((x, y) => x - y);
+  const w = Math.max(1, Math.round(o.binM / prof.step));
+  const bins = [];
+  let totalWeight = 0;
+  const climbK = 1 - CLIMB_EFFORT_STEP * Math.max(-1, Math.min(1, +o.climbEffort || 0));
+  for (let a = 0, c = 0; a < n - 1;) {
+    while (c < cuts.length && cuts[c] <= a) c++;
+    const b = Math.min(n - 1, a + w, c < cuts.length ? cuts[c] : Infinity);
+    const len = dist[b] - dist[a];
+    if (len > 0) {
+      const grade = (e[b] - e[a]) / len * 100;
+      const base = gradeFactor(grade, floor);
+      // runner type: push (+1) shrinks the uphill premium, conserve (−1) grows it; the solve rebalances the rest
+      const factor = grade >= 2.5 ? 1 + (base - 1) * climbK : base;
+      const x = Math.min(1, ((dist[a] + dist[b]) / 2) / (FATIGUE_PLATEAU * L));
+      const fat = 1 + o.fatigue * x * (grade >= 2.5 ? UPHILL_FATIGUE : 1);
+      const weight = len / 1000 * factor * fat;
+      bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, factor, fat, weight, mode: modeFor(grade) });
+      totalWeight += weight;
+    }
+    a = b;
+  }
+
+
+  // 2b. legs: which leg each bin belongs to, and any leg with a fixed ("locked") moving time
+  const legKeys = [...aid.map(w => w.name), FINISH_KEY];
+  const legEnds = [...aid.map(w => dist[Math.round(w.km * 1000 / prof.step)]), L];
+  const legW = legKeys.map(() => 0);
+  for (const bn of bins) {
+    const mid = (bn.startM + bn.endM) / 2;
+    let k = 0;
+    while (k < legEnds.length - 1 && mid > legEnds[k]) k++;
+    bn.leg = k;
+    legW[k] += bn.weight;
+  }
+  const locked = legKeys.map(key => { const v = +o.legTimes[key]; return Number.isFinite(v) && v > 0 ? v : null; });
+  const lockedSec = locked.reduce((t, v) => t + (v || 0), 0);
+  const lockedW = legW.reduce((t, w, k) => t + (locked[k] ? w : 0), 0);
+
+  // 3. solve for the flat-equivalent pace (over the legs that are not locked)
   let flatPace;
   if (o.targetSec) {
-    const moving = o.targetSec - stopsSec;
-    if (moving <= 0) throw new Error('Target is shorter than the aid-station stops');
-    flatPace = moving / totalWeight;
+    const moving = o.targetSec - stopsSec - lockedSec;
+    if (o.targetSec - stopsSec <= 0) throw new Error('Target is shorter than the aid-station stops');
+    if (totalWeight - lockedW > 1e-9) {
+      if (moving <= 0) throw new Error('Locked legs leave no time for the rest of the course');
+      flatPace = moving / (totalWeight - lockedW);
+    } else flatPace = lockedSec / lockedW;              // every leg locked: target is ignored
   } else if (o.flatPaceSec) {
     flatPace = o.flatPaceSec;
   } else throw new Error('Give targetSec or flatPaceSec');
+  const legScale = legW.map((w, k) => (locked[k] && w > 0 ? locked[k] / (w * flatPace) : 1));
 
   // 4. cumulative moving time at each bin boundary → time at any distance
   const cumT = [0];
   for (const bn of bins) {
-    bn.sec = bn.weight * flatPace;
+    bn.sec = bn.weight * flatPace * legScale[bn.leg];
     bn.paceSec = bn.sec / ((bn.endM - bn.startM) / 1000);
     bn.mode = modeFor(bn.grade, 1000 / bn.paceSec);
     cumT.push(cumT[cumT.length - 1] + bn.sec);
@@ -254,7 +292,7 @@ export function planRace(analysis, options = {}) {
 
   // 5. legs between aid stations
   const stations = [{ name: o.lang === 'en' ? 'Start' : 'Xuất phát', km: 0, stopSec: 0 }, ...aid,
-    { name: o.lang === 'en' ? 'Finish' : 'Về đích', km: L / 1000 }];
+    { name: o.lang === 'en' ? 'Finish' : 'Về đích', km: L / 1000, key: FINISH_KEY }];
   const legs = [];
   for (let k = 1; k < stations.length; k++) {
     const A = stations[k - 1], B = stations[k];
@@ -262,6 +300,7 @@ export function planRace(analysis, options = {}) {
     const { up, down } = upDown(A.km, B.km);
     const isFinish = k === stations.length - 1;
     legs.push({
+      key: B.key || B.name, locked: !!locked[k - 1],
       from: A.name, to: B.name, startKm: A.km, endKm: B.km, distKm: B.km - A.km,
       up, down, movingSec,
       stopSec: isFinish ? 0 : B.stopSec,
@@ -320,9 +359,73 @@ export function planRace(analysis, options = {}) {
     fuel: fuel(finishSec),
   };
 
-  const plan = { options: o, summary, legs, climbs, descents, splits, bins, aid, elapsedAt, movingAt };
+  // km reached after `sec` of elapsed race time (inverse of elapsedAt; stops hold the position)
+  const kmAtElapsed = (sec) => {
+    if (sec <= 0) return 0;
+    if (sec >= finishSec) return L / 1000;
+    let lo = 0, hi = L / 1000;
+    for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (elapsedAt(mid) < sec) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  };
+
+  const plan = { options: o, summary, legs, climbs, descents, splits, bins, aid, elapsedAt, movingAt, kmAtElapsed };
+
+  // daylight: sunrise/sunset at the start, and where the plan runs in the dark
+  if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || '')) {
+    const utcOffset = Number.isFinite(+o.utcOffset) && o.utcOffset !== null && o.utcOffset !== '' ? +o.utcOffset : guessUtcOffset(prof.lon[0]);
+    const sun = sunTimes(prof.lat[0], prof.lon[0], o.date, utcOffset);
+    plan.daylight = { utcOffset, sun, dark: darkSections(plan, sun),
+      clocks: Object.fromEntries(Object.entries(sun).map(([k, v]) => [k, fmtMinutes(v)])) };
+  }
+  // weather per station (fetched separately by fetchLegWeather and passed in as options.weather)
+  if (Array.isArray(o.weather) && o.weather.length) {
+    const byKey = Object.fromEntries(o.weather.map(w => [w.key, w]));
+    legs.forEach(l => { l.weather = byKey[l.key] || null; });
+    plan.weather = { points: o.weather, summary: weatherSummary(o.weather) };
+  }
   plan.advice = adviseRace(analysis, plan);
   return plan;
+}
+
+// ------------------------------------------------------------- race day
+/**
+ * Race-day check-in: you reached station `key` at `actualElapsedSec` after the start.
+ * Compares with the plan (ahead/behind) and re-projects the remaining stations and
+ * the finish by scaling the remaining moving time with your moving-time ratio so far
+ * (planned stops are kept). Like the ahead/behind and ETA fields on a COROS watch.
+ */
+export function projectFromCheckpoint(plan, key, actualElapsedSec) {
+  const legs = plan.legs, k = legs.findIndex(l => l.key === key);
+  if (k < 0) throw new Error('Unknown station: ' + key);
+  const start = plan.options.startTime;
+  const plannedSec = legs[k].arriveSec;
+  const stopsBefore = legs.slice(0, k).reduce((t, l) => t + l.stopSec, 0);
+  const ratio = Math.max(0.3, (actualElapsedSec - stopsBefore) / Math.max(1, plannedSec - stopsBefore));
+  const rows = [];
+  let t = actualElapsedSec;
+  legs.forEach((l, j) => {
+    if (j < k) return;
+    if (j > k) t += legs[j - 1].stopSec + l.movingSec * ratio;
+    rows.push({
+      key: l.key, name: l.to, km: l.endKm, plannedSec: l.arriveSec, plannedClock: l.arriveClock,
+      projectedSec: t, projectedClock: fmtClock(start, t), deltaSec: t - l.arriveSec,
+    });
+  });
+  const fin = rows[rows.length - 1];
+  return {
+    key, name: legs[k].to, deltaSec: actualElapsedSec - plannedSec, ratio,
+    rows, finishSec: fin.projectedSec, finishClock: fin.projectedClock,
+    limitMarginSec: plan.options.timeLimitSec ? plan.options.timeLimitSec - fin.projectedSec : null,
+  };
+}
+
+/** "HH:MM" clock on race day → seconds after the start (wraps past midnight). */
+export function elapsedFromClock(startTime, hhmm) {
+  const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  if (!/^\d{1,2}:\d{2}$/.test(String(hhmm || '').trim())) return NaN;
+  let d = toMin(hhmm.trim()) - toMin(startTime || '00:00');
+  if (d < 0) d += 1440;
+  return d * 60;
 }
 
 // ------------------------------------------------------------------ advice
@@ -344,6 +447,13 @@ const T = {
     limit: (p) => `Giới hạn thời gian ${p.limit}: kế hoạch về đích sớm hơn ${p.margin}.`,
     limitTight: (p) => `Cảnh báo: kế hoạch chỉ sớm hơn giới hạn ${p.limit} là ${p.margin}. Hãy rút ngắn thời gian dừng và kiểm tra cut-off từng trạm.`,
     limitOver: (p) => `Kế hoạch vượt giới hạn thời gian ${p.limit} khoảng ${p.margin}: mục tiêu này không đủ để hoàn thành.`,
+    headlamp: (p) => `Cần đèn đầu ${p.where}: trời sáng đủ lúc ${p.dawn} (mặt trời mọc ${p.sunrise}), tối lúc ${p.dusk} (lặn ${p.sunset}). Mang đèn dự phòng.`,
+    headlampNone: (p) => `Cả kế hoạch nằm trong giờ có ánh sáng (${p.dawn}–${p.dusk}), nhưng vẫn mang đèn bắt buộc theo luật đua.`,
+    heat: (p) => `Nóng nhất khoảng ${p.temp}°C cảm nhận tại ${p.at} (${p.clock}): uống thêm, tăng natri và làm mát ở trạm.`,
+    cold: (p) => `Lạnh nhất khoảng ${p.temp}°C tại ${p.at} (${p.clock}): mặc lớp giữ ấm khi xuất phát, cởi dần khi nóng người.`,
+    rain: (p) => `Khả năng mưa ${p.prob}% tại ${p.at} (${p.clock}): mang áo mưa, đường mòn sẽ trơn hơn ở các đoạn xuống dốc.`,
+    weatherSrc: (p) => p.kind === 'forecast' ? 'Thời tiết: dự báo Open-Meteo.' : p.kind === 'recorded' ? 'Thời tiết: số liệu đã ghi nhận ngày ' + p.date + '.' : 'Thời tiết: cùng ngày năm trước (' + p.date + '), chỉ để tham khảo.',
+    long: () => `Với cự ly trên 50 km, kế hoạch kém chính xác hơn: coi mỗi trạm là một mốc kiểm tra và dùng mục "Ngày đua" để tính lại giờ dự kiến từ thời gian thực tế.`,
     even: () => `Giữ nỗ lực đều thay vì tốc độ đều: chậm trên dốc, không tăng tốc đột ngột. Ở UTMB, phân phối tốc độ đều đi kèm thời gian về đích tốt hơn.`,
     downhill: () => `Kỹ năng xuống dốc quyết định thành tích: người về đích nhanh hơn chạy xuống dốc nhanh hơn một cách tương đối, còn lên dốc thì chậm hơn. Hãy tập xuống dốc trên địa hình giống đường đua.`,
     fatigue: (p) => `Kế hoạch đã tính mức hao hụt sức ${p.pct}%: nửa sau mất ${p.second}, so với ${p.first} ở nửa đầu.`,
@@ -365,6 +475,13 @@ const T = {
     limit: (p) => `Time limit ${p.limit}: the plan finishes ${p.margin} inside it.`,
     limitTight: (p) => `Warning: the plan is only ${p.margin} inside the ${p.limit} limit. Shorten your stops and check each station's cut-off.`,
     limitOver: (p) => `The plan exceeds the ${p.limit} time limit by about ${p.margin}: this target is not enough to finish.`,
+    headlamp: (p) => `You need a headlamp ${p.where}: light enough at ${p.dawn} (sunrise ${p.sunrise}), dark from ${p.dusk} (sunset ${p.sunset}). Carry spare batteries.`,
+    headlampNone: (p) => `The whole plan is in daylight (${p.dawn}–${p.dusk}), but carry any mandatory lamp.`,
+    heat: (p) => `Hottest around ${p.temp}°C feels-like at ${p.at} (${p.clock}): drink more, add sodium and cool down at aid stations.`,
+    cold: (p) => `Coldest around ${p.temp}°C at ${p.at} (${p.clock}): start with a warm layer and shed it as you warm up.`,
+    rain: (p) => `${p.prob}% chance of rain at ${p.at} (${p.clock}): carry a jacket; descents will be slippery.`,
+    weatherSrc: (p) => p.kind === 'forecast' ? 'Weather: Open-Meteo forecast.' : p.kind === 'recorded' ? 'Weather: recorded on ' + p.date + '.' : 'Weather: same date last year (' + p.date + '), as a guide only.',
+    long: () => `Beyond 50 km plans get less precise: treat each aid station as a checkpoint and use "Race day" to re-project your ETAs from your actual times.`,
     even: () => `Keep effort even rather than pace: slow down on climbs and avoid surges. At UTMB, even pacing goes with faster finishing times.`,
     downhill: () => `Descending skill matters: faster finishers run downhill relatively faster and uphill relatively slower. Practise descents on race-like terrain.`,
     fatigue: (p) => `The plan includes ${p.pct}% fatigue drift: the second half takes ${p.second} vs ${p.first} for the first.`,
@@ -452,6 +569,24 @@ export function adviseRace(analysis, plan) {
   }
 
   add('pacing', 3, L.even());
+
+  // daylight
+  if (plan.daylight) {
+    const c = plan.daylight.clocks, dark = plan.daylight.dark;
+    if (dark.length) {
+      const where = dark.map(d => `km ${d.fromKm.toFixed(1)}–${d.toKm.toFixed(1)} (${d.fromClock}–${d.toClock})`).join(', ');
+      add('logistics', 2, L.headlamp({ where, dawn: c.dawn, sunrise: c.sunrise, dusk: c.dusk, sunset: c.sunset }));
+    } else add('logistics', 4, L.headlampNone({ dawn: c.dawn, dusk: c.dusk }));
+  }
+  // weather
+  if (plan.weather && plan.weather.summary) {
+    const ws = plan.weather.summary, clockOf = (w) => (w.key === '__start' ? o.startTime : (plan.legs.find(l => l.key === w.key) || {}).arriveClock);
+    if (ws.hottest && ws.hottest.apparentC >= 26) add('nutrition', 2, L.heat({ temp: Math.round(ws.hottest.apparentC), at: ws.hottest.name, clock: clockOf(ws.hottest) }));
+    if (ws.coldest && ws.coldest.tempC <= 10) add('logistics', 3, L.cold({ temp: Math.round(ws.coldest.tempC), at: ws.coldest.name, clock: clockOf(ws.coldest) }));
+    if (ws.wettest && ws.wettest.precipProb >= 40) add('logistics', 2, L.rain({ prob: Math.round(ws.wettest.precipProb), at: ws.wettest.name, clock: clockOf(ws.wettest) }));
+    if (o.weatherMeta) add('course', 5, L.weatherSrc(o.weatherMeta));
+  }
+  if (prof.total > 50000) add('pacing', 4, L.long());
   if (plan.descents.length) add('training', 4, L.downhill());
 
   return out.sort((a, b) => a.priority - b.priority);

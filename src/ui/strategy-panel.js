@@ -1,7 +1,10 @@
 /** Race-strategy panel: SUB target → plan, chart, advice, tables, CSV, printable pace band. */
 import {
   planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, STATION_TYPES,
+  projectFromCheckpoint, elapsedFromClock,
 } from '../core/strategy.js';
+import { guessUtcOffset } from '../core/daylight.js';
+import { fetchLegWeather } from '../core/weather.js';
 import { planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toHTML } from '../core/plan-export.js';
 import { toRaceCardHTML } from '../core/race-card.js';
 import { $, esc, status, downloadBlob, fileStem, hiDpiContext } from './dom.js';
@@ -15,7 +18,7 @@ const KIND_LABELS = {
   vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
   en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
 };
-const FIELDS = ['stTarget', 'stStart', 'stStopProfile', 'stLimit', 'stFatigue', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
+const FIELDS = ['stTarget', 'stStart', 'stStopProfile', 'stLimit', 'stFatigue', 'stClimb', 'stDate', 'stTz', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
 const TYPE_LABELS = {
   vi: { water: 'Nước', aid: 'Tiếp tế', major: 'Trạm lớn' },
   en: { water: 'Water', aid: 'Aid', major: 'Major' },
@@ -35,16 +38,22 @@ export class StrategyPanel {
     this.cutoffs = {};      // station name → "HH:MM"
     this.types = {};        // station name → water | aid | major
     this.stopMin = {};      // station name → minutes override
+    this.legTimes = {};     // leg key → 'h:mm' fixed moving time
+    this.weather = null;    // {source, date, points} from Open-Meteo
     this.analysis = null;
     this.plan = null;
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
     $('stExportBtn').addEventListener('click', () => this.exportAs($('stExportFmt').value));
+    $('stWeatherBtn').addEventListener('click', () => this.loadWeather());
+    ['rdStation', 'rdTime'].forEach(id => $(id).addEventListener('input', () => this.#renderRaceDay()));
+    $('stDate').addEventListener('change', () => { this.weather = null; });
     $('stLegs').addEventListener('input', (e) => {
       const st = e.target.dataset.station;
       if (!st) return;
       if (e.target.dataset.field === 'cutoff') { this.cutoffs[st] = e.target.value; this.#renderMargins(); return; }
       if (e.target.dataset.field === 'type') this.types[st] = e.target.value;
       if (e.target.dataset.field === 'stop') this.stopMin[st] = e.target.value.replace(',', '.');
+      if (e.target.dataset.field === 'moving') this.legTimes[st] = e.target.value;
       this.#keepFocus(() => this.update());
     });
     const cv = $('stChart');
@@ -59,6 +68,7 @@ export class StrategyPanel {
     this.points = points;   // original GPX points, for an exact GPX export
     if (!analysis.hasElevation) { $('strategyPanel').hidden = true; return; }
     $('strategyPanel').hidden = false;
+    $('stTz').placeholder = String(guessUtcOffset(analysis.profile.lon[0]));
     if (!$('stTarget').value) {
       // suggestion: flat-equivalent 8:00/km, rounded to the next half hour
       const est = planRace(analysis, { flatPaceSec: 480, stopSec: 120 }).summary.finishSec;
@@ -80,6 +90,12 @@ export class StrategyPanel {
       carbsPerHour: +$('stCarbs').value || 0,
       fluidPerHour: +$('stFluid').value || 0,
       lang: $('stLang').value,
+      climbEffort: +$('stClimb').value || 0,
+      legTimes: Object.fromEntries(Object.entries(this.legTimes).map(([k, v]) => [k, parseDuration(v)]).filter(([, v]) => v > 0)),
+      date: $('stDate').value || null,
+      utcOffset: $('stTz').value === '' ? null : +$('stTz').value,
+      weather: this.weather && this.weather.date && this.weather.forDate === $('stDate').value ? this.weather.points : null,
+      weatherMeta: this.weather ? { kind: this.weather.source, date: this.weather.date } : null,
     };
   }
 
@@ -104,6 +120,8 @@ export class StrategyPanel {
     this.#renderClimbs();
     this.#renderSplits();
     this.#renderLegend();
+    this.#renderRaceDayStations();
+    this.#renderRaceDay();
     this.#drawChart();
   }
 
@@ -128,6 +146,10 @@ export class StrategyPanel {
       [fmtPace(s.effortPaceSec) + '<small>/km-e</small>', `${en ? 'Per km-effort' : 'Pace km-effort'} (${s.kmEffort.toFixed(1)})`, ''],
       [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid, ${(s.stopShare * 100).toFixed(1)}%)` : `Di chuyển + dừng (${s.aidCount} trạm, ${(s.stopShare * 100).toFixed(1)}%)`, ''],
     ];
+    if (this.plan.daylight) {
+      const c = this.plan.daylight.clocks;
+      cards.push([`${c.sunrise} · ${c.sunset}`, en ? `Sunrise · sunset (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})` : `Mặt trời mọc · lặn (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})`, '']);
+    }
     if (s.limitMarginSec != null) {
       cards.push([(s.limitMarginSec < 0 ? '−' : '+') + fmtDuration(Math.abs(s.limitMarginSec)), en ? `vs limit ${fmtDuration(o.timeLimitSec)}` : `So với giới hạn ${fmtDuration(o.timeLimitSec)}`, '']);
     }
@@ -152,14 +174,16 @@ export class StrategyPanel {
   #renderLegs() {
     const en = this.plan.options.lang === 'en';
     const head = en
-      ? ['Leg', 'Km', 'D+ / D−', 'Moving', 'Pace', 'Terrain', 'Arrive', 'Station', 'Stop (min)', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
-      : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển', 'Pace', 'Địa hình', 'Đến lúc', 'Loại trạm', 'Dừng (phút)', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+      ? ['Leg', 'Km', 'D+ / D−', 'Moving (edit = lock)', 'Pace', 'Terrain', 'Arrive', 'Station', 'Stop (min)', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
+      : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển (sửa = khóa)', 'Pace', 'Địa hình', 'Đến lúc', 'Loại trạm', 'Dừng (phút)', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+    if (this.plan.weather) head.push(en ? 'Weather' : 'Thời tiết');
     const TL = TYPE_LABELS[this.plan.options.lang] || TYPE_LABELS.vi;
-    const rows = this.plan.legs.map((l) => `<tr>
+    const wx = (w) => (w ? `<span class="wx">${w.tempC != null ? Math.round(w.tempC) + '°' : ''}${w.apparentC != null && Math.abs(w.apparentC - w.tempC) >= 2 ? ` (${Math.round(w.apparentC)}°)` : ''}${w.precipProb != null ? ` · ☔${Math.round(w.precipProb)}%` : w.precipMm ? ` · ☔${w.precipMm} mm` : ''}${w.windKmh != null ? ` · ${Math.round(w.windKmh)} km/h` : ''}</span>` : '');
+    const rows = this.plan.legs.map((l) => `<tr class="${l.locked ? 'locked' : ''}">
       <td>${esc(l.from)} → <b>${esc(l.to)}</b></td>
       <td>${l.startKm.toFixed(1)}–${l.endKm.toFixed(1)}</td>
       <td>+${Math.round(l.up)} / −${Math.round(l.down)}</td>
-      <td>${fmtDuration(l.movingSec)}</td>
+      <td><input type="text" inputmode="numeric" class="leg-time" data-station="${esc(l.key)}" data-field="moving" placeholder="${fmtDuration(l.movingSec)}" value="${esc(this.legTimes[l.key] ?? '')}" title="${en ? 'Type a time to lock this leg; clear to unlock' : 'Nhập thời gian để khóa chặng; xóa để mở'}"></td>
       <td>${fmtPace(l.paceSec)}</td>
       <td>${this.#modeBar(l.modeSec)}</td>
       <td><b>${l.arriveClock}</b></td>
@@ -168,6 +192,7 @@ export class StrategyPanel {
       <td><input type="text" placeholder="hh:mm" data-station="${esc(l.to)}" data-field="cutoff" value="${esc(this.cutoffs[l.to] || '')}"></td>
       <td class="margin" data-station="${esc(l.to)}"></td>
       <td>${Math.ceil(l.fuel.fluidMl / 50) * 50} ml · ${Math.ceil(l.fuel.carbsG / 5) * 5} g</td>
+      ${this.plan.weather ? `<td>${wx(l.weather)}</td>` : ''}
     </tr>`).join('');
     $('stLegs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
     this.#renderMargins();
@@ -210,6 +235,50 @@ export class StrategyPanel {
     const share = this.plan.summary.modeShare;
     $('stLegend').innerHTML = Object.keys(MODE_COLORS)
       .map(k => `<span><i style="background:${MODE_COLORS[k]}"></i>${lab[k]} ${Math.round(share[k] * 100)}%</span>`).join('');
+  }
+
+  async loadWeather() {
+    const en = $('stLang').value === 'en';
+    if (!this.plan || !$('stDate').value) { status(en ? 'Set the race date first.' : 'Hãy chọn ngày đua trước.', true); return; }
+    const btn = $('stWeatherBtn'); btn.disabled = true; btn.textContent = '…';
+    try {
+      const w = await fetchLegWeather(this.analysis, this.plan);
+      this.weather = { ...w, forDate: $('stDate').value };
+      if ($('stTz').value === '' && Number.isFinite(w.utcOffset)) $('stTz').value = String(w.utcOffset);
+      status('');
+      this.update();
+    } catch (err) {
+      status((en ? 'Weather unavailable: ' : 'Không lấy được thời tiết: ') + err.message, true);
+    } finally {
+      btn.disabled = false; btn.textContent = en ? 'Get weather' : 'Lấy thời tiết';
+    }
+  }
+
+  #renderRaceDayStations() {
+    const sel = $('rdStation'), keep = sel.value;
+    sel.innerHTML = this.plan.legs.map(l => `<option value="${esc(l.key)}">${esc(l.to)} · km ${l.endKm.toFixed(1)} · ${l.arriveClock}</option>`).join('');
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+
+  /** Race day: actual arrival at a station → ahead/behind and new ETAs. */
+  #renderRaceDay() {
+    const out = $('rdOut'), en = this.plan.options.lang === 'en';
+    const sec = elapsedFromClock(this.plan.options.startTime, $('rdTime').value);
+    if (!this.plan || !Number.isFinite(sec)) { out.innerHTML = ''; return; }
+    const p = projectFromCheckpoint(this.plan, $('rdStation').value, sec);
+    const d = p.deltaSec, cls = d <= 60 ? 'ahead' : 'behind';
+    const fmtD = (x) => `${x <= 0 ? '−' : '+'}${fmtDuration(Math.abs(x))}`;
+    const head = en ? ['Station', 'Plan', 'New ETA', 'vs plan', 'Cut-off'] : ['Trạm', 'Kế hoạch', 'Dự kiến mới', 'Lệch', 'Cut-off'];
+    const rows = p.rows.map(r => {
+      const cut = minutesAfterStart(this.plan.options.startTime, this.cutoffs[r.name]);
+      const m = cut === null ? null : cut - r.projectedSec / 60;
+      return `<tr><td><b>${esc(r.name)}</b></td><td>${r.plannedClock}</td><td><b>${r.projectedClock}</b></td>
+        <td class="${r.deltaSec <= 60 ? 'ahead' : 'behind'}">${fmtD(r.deltaSec)}</td>
+        <td class="${m === null ? '' : m < 0 ? 'late' : m < 20 ? 'behind' : 'ahead'}">${m === null ? '' : `${esc(this.cutoffs[r.name])} (${m >= 0 ? '+' : '−'}${fmtDuration(Math.abs(m) * 60)})`}</td></tr>`;
+    }).join('');
+    const limit = p.limitMarginSec == null ? '' : ` · ${en ? 'limit' : 'giới hạn'} ${p.limitMarginSec >= 0 ? '+' : '−'}${fmtDuration(Math.abs(p.limitMarginSec))}`;
+    out.innerHTML = `<div class="rd-sum ${cls}">${esc(p.name)}: ${d <= 0 ? (en ? 'ahead' : 'sớm') : (en ? 'behind' : 'chậm')} ${fmtDuration(Math.abs(d))} · ${en ? 'pace' : 'tốc độ'} ×${p.ratio.toFixed(2)} · ${en ? 'finish' : 'về đích'} ~${p.finishClock}${limit}</div>
+      <div class="table-wrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   // ---------------------------------------------------------------- chart

@@ -122,7 +122,24 @@
             </select>
           </label>
           <label>Giới hạn thời gian<input type="text" id="stLimit" placeholder="18:00" autocomplete="off"></label>
-          <label>Hao hụt sức (%)<input type="number" id="stFatigue" min="0" max="50" step="1" value="10"></label>
+          <label>Chiến lược chia tốc độ
+            <select id="stFatigue">
+              <option value="-5">Chia âm (nửa sau nhanh hơn)</option>
+              <option value="0">Đều</option>
+              <option value="5">Chậm dần nhẹ (5%)</option>
+              <option value="10" selected>Chậm dần (10%, phổ biến)</option>
+              <option value="20">Chậm dần nhiều (20%)</option>
+            </select>
+          </label>
+          <label>Kiểu VĐV
+            <select id="stClimb">
+              <option value="-1">Tiết kiệm sức khi lên dốc</option>
+              <option value="0" selected>Cân bằng</option>
+              <option value="1">Mạnh lên dốc (climber)</option>
+            </select>
+          </label>
+          <label>Ngày đua<input type="date" id="stDate"></label>
+          <label>Múi giờ (UTC+)<input type="number" id="stTz" min="-12" max="14" step="0.5"></label>
           <label>Địa hình xuống dốc
             <select id="stTech">
               <option value="smooth">Bằng phẳng (đường mòn tốt)</option>
@@ -149,11 +166,20 @@
             <ol class="advice" id="stAdvice"></ol>
           </div>
           <div>
-            <h3>Kế hoạch theo trạm <span class="hint">(chọn loại trạm, sửa số phút dừng, nhập giờ cut-off nếu có)</span></h3>
+            <h3>Kế hoạch theo trạm <span class="hint">(sửa thời gian chặng để khóa, chọn loại trạm, sửa phút dừng, nhập cut-off)</span>
+              <button class="btn small" id="stWeatherBtn" type="button" title="Open-Meteo: dự báo nếu còn ≤ 16 ngày, ngược lại dùng cùng ngày năm trước">Lấy thời tiết</button></h3>
             <div class="table-wrap"><table id="stLegs"></table></div>
             <h3>Thời gian leo các dốc</h3>
             <div class="table-wrap"><table id="stClimbs"></table></div>
           </div>
+        </div>
+        <div class="raceday">
+          <h3>Ngày đua · Race day <span class="hint">(nhập trạm vừa tới và giờ thực tế → giờ dự kiến mới)</span></h3>
+          <div class="row">
+            <label class="inline">Trạm<select id="rdStation"></select></label>
+            <label class="inline">Giờ tới<input type="text" id="rdTime" placeholder="hh:mm" inputmode="numeric" autocomplete="off"></label>
+          </div>
+          <div id="rdOut"></div>
         </div>
         <details class="st-splits">
           <summary>Chia theo từng km · Per-km splits</summary>

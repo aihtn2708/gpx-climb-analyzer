@@ -84,7 +84,9 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `grades.js` | Grade colour classes; split a stretch into same-colour bins (a helper for consumers such as charts, not part of `analyze()`) | `GRADE_CLASSES`, `gradeClass`, `gradeBins` |
 | `dem.js` | Replace elevation with Copernicus GLO-90 DEM, staying inside Open-Meteo's free tier: ≤ 500 points per course (≥ 90 m apart), paced to ≤ 600 points/min, waits out per-minute 429s, cached | `fetchDemElevation`, `DemRateLimitError` |
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
-| `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `gradeFactor`, `parseDuration`, `fmtPace`, `fmtClock` |
+| `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `projectFromCheckpoint`, `parseDuration`, `fmtPace`, `fmtClock` |
+| `daylight.js` | Sunrise / sunset / civil twilight (NOAA equations) and the dark parts of a plan | `sunTimes`, `darkSections`, `guessUtcOffset` |
+| `weather.js` | Weather at each station's planned time from Open-Meteo (forecast, recorded or last year) | `fetchLegWeather`, `weatherSource`, `weatherSummary` |
 | `plan-export.js` | Race plan → JSON, CSV, Markdown, watch GPX, printable HTML/PDF (see [Exporting the plan](#exporting-the-plan)) | `planRecord`, `exportPlan`, `toGPX`, `toHTML` |
 | `race-card.js` | Printable pocket race card from a plan record; imports nothing | `toRaceCardHTML`, `profileSVG`, `CARD_SIZES` |
 
@@ -180,7 +182,7 @@ Because this looks at the whole tail rather than a fixed window, it is robust to
 
 <p align="center"><img src="diagrams/backend-strategy.svg" width="380" alt="Race strategy: bins → solve pace → time function → legs, climbs, splits, summary → advice"></p>
 
-The strategy is a layer **on top of** `analyze()`. It reads the `Analysis` object and never re-parses the GPX or re-detects climbs, so the climbs in the plan are the same segments, with the same ranks, as in the table and the poster. Like the rest of `src/core`, `strategy.js` is pure: no DOM, no network, and it runs in the browser and in Node.
+The strategy is a layer **on top of** `analyze()`. It reads the `Analysis` object and never re-parses the GPX or re-detects climbs, so the climbs in the plan are the same segments, with the same ranks, as in the table and the poster. Like the rest of `src/core`, `strategy.js` is pure: no DOM, no network, and it runs in the browser and in Node. The only network calls in the strategy layer are in `weather.js` (Open-Meteo, optional), whose result is passed into `planRace` as data.
 
 `planRace()` runs in eight steps, matching the `// 1.` … `// 8.` comments in the code. The diagram groups them: **Bins** = steps 1–2, **Solve pace** = 3, **Time function** = 4, outputs = 5–8, then **Advice**.
 
@@ -293,6 +295,26 @@ In the app, pick a format under **Xuất kế hoạch** and press **Xuất**. Fr
 Gel counts use **Carb mỗi gel** (default 25 g). Print at **100% / actual size** with no margins, and keep the card in a small zip bag. CLI: `npm run plan -- course.gpx --target 9:00 --format card --card a4fold --gel 25`.
 
 
+#### Compared with COROS Pace Strategy
+
+COROS Pace Strategy (in the COROS app, built with Kilian Jornet) is the closest product to this planner, so the planner borrows its workflow. COROS sets a pace for every segment from the elevation profile and the runner's fitness [13]. You pick a target time with a slider, then choose positive or negative splits, and you can edit any single segment, which changes the total [13]. For route plans it adds aid-station stop times, weather along the course when the race is within 3 days, and an ETA for each waypoint [13][14]. The Kilian article also mentions sunset, so you know at which aid station to pick up the headlamp [15].
+
+| COROS | This planner | Where |
+|---|---|---|
+| Target time slider, pace per segment | `targetSec` → closed-form solve on Minetti weights | `planRace` |
+| Fitness data from the watch | No watch data, so you pick **Kiểu VĐV / runner type**: `climbEffort` −1 (save on climbs) … +1 (strong climber) scales the uphill premium by ±15%. The target time is unchanged; the other sections absorb the difference | `climbEffort` |
+| Positive / negative splits | **Chiến lược chia tốc độ**: `fatigue` from −5% (negative split) to +20% | `fatigue` |
+| Edit a segment (changes the total) | Edit a leg's moving time to **lock** it. Here the total stays on target and the unlocked legs rebalance, because the target is the input. Bins break exactly at aid stations, so a lock is exact to the second | `legTimes` |
+| Aid-station stop time | Stop model by station type and style, longer later in the race, editable per station | `stopProfile`, `stopMinutes` |
+| Weather per segment (≤ 3 days) | Open-Meteo at each station's planned clock time. Up to 16 days ahead it uses the forecast; past dates use recorded weather; further ahead it shows the same day last year as a guide. It adds advice for heat (feels-like ≥ 26 °C), cold (≤ 10 °C), rain (≥ 40%) | `weather.js` |
+| Sunset / headlamp | Dawn, sunrise, sunset and dusk for the race date. Dark sections become an advice line and a reminder on the pocket card | `daylight.js` |
+| Waypoint ETA, plan adjusts as you go | **Ngày đua / Race day**: enter the station and your actual clock time. It shows ahead/behind, the pace ratio, new ETAs, cut-off margins and the finish. The remaining plan is scaled by the ratio so far (CLI: `--checkin "CP C2=08:40"`) | `projectFromCheckpoint` |
+
+What COROS does that a static page cannot: live guidance on the watch, and a post-race comparison with the recorded run [14]. A post-run comparison from an uploaded activity GPX is a possible next step here.
+
+CLI flags for these: `--climb -1|0|1`, `--fatigue -5`, `--lock "CP C2=1:10"` (repeatable, `finish=` for the last leg), `--date 2027-01-24`, `--utc 7`, `--checkin "CP C2=08:40"`.
+
+
 #### References
 
 1. CT Yeh — *Ultramarathon Time Management: Calculating Cutoff Times and Aid Station Stops* — https://ctyeh.com/articles/5216?lang=en
@@ -307,6 +329,11 @@ Gel counts use **Carb mỗi gel** (default 25 g). Print at **100% / actual size*
 10. Tiller et al. (2019) *ISSN Position Stand: nutritional considerations for single-stage ultra-marathon training and racing* — https://pmc.ncbi.nlm.nih.gov/articles/PMC6839090/
 11. Wardenaar et al. (2018) *Real-Time Observations of Food and Fluid Timing During a 120 km Ultramarathon*, Front. Nutr. — https://www.frontiersin.org/articles/10.3389/fnut.2018.00032/full
 12. ITRA — Prenn Trail Summit 2026, 55KM The Challengers — https://itra.run/Races/RaceDetails/Prenn.Trail.Summit.55KM...THE.CHALLENGERS/2026/113651
+13. COROS Support — *Pace Strategy* — https://support.coros.com/hc/en-us/articles/47115766323348-Pace-Strategy
+14. COROS — *5 COROS Features That Improve Your Trail Race Execution*; *Six Vital COROS Features for Trail Runners* — https://coros.com/stories/latest-news/trail-race-day-features · https://coros.com/au/stories/latest-news/c/six-features-for-trail
+15. COROS — *The Algorisme: Pace Strategy* (Kilian Jornet) — https://coros.com/stories/more-than-splits/c/kilian-jornet-pace-strategy
+16. NOAA Global Monitoring Laboratory — *Solar calculation details* — https://gml.noaa.gov/grad/solcalc/calcdetails.html
+17. Open-Meteo — Weather forecast API and Historical weather API — https://open-meteo.com/en/docs · https://open-meteo.com/en/docs/historical-weather-api
 
 ### Data model
 
@@ -352,6 +379,8 @@ src/
     dem.js                 Open-Meteo DEM elevation
     analyze.js             top-level analyze() + DEFAULT_OPTIONS
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
+    daylight.js            sun times, headlamp sections
+    weather.js             Open-Meteo weather per station
     plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report
     race-card.js           pocket race card (A6 / A7 / A4 cut & fold) with SVG course profile
     index.js               public API

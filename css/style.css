@@ -138,3 +138,13 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px
 .st-splits { margin-top: 12px; }
 .st-splits summary { cursor: pointer; font: 700 16px var(--cond); }
 @media (max-width: 900px) { .st-grid { grid-template-columns: 1fr; } }
+
+#stLegs input.leg-time { width: 56px; }
+#stLegs tr.locked td:nth-child(4) input { border-color: var(--accent); color: var(--accent); }
+#stWeatherBtn { margin-left: 8px; vertical-align: middle; }
+.raceday { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.raceday .row { margin-bottom: 8px; }
+.raceday input { width: 80px; }
+.rd-sum { font: 700 18px var(--cond); margin: 4px 0 8px; }
+.ahead { color: #2fbf3a; } .behind { color: #ff8a12; } .late { color: #ff4d4d; }
+.wx { white-space: nowrap; font-size: 12px; color: var(--muted); }

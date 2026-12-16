@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Race plan for a SUB target:  npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop 2] [--limit 18:00] [--fatigue 10] [--tech mixed] [--lang en] [--format json|csv|md|gpx|html] [--out file|-]
+// Race plan for a SUB target:  npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop 2] [--limit 18:00] [--fatigue 10] [--tech mixed] [--climb -1..1] [--date YYYY-MM-DD] [--utc 7] [--lock 'CP C2=1:10'] [--checkin 'CP C2=08:40'] [--lang en] [--format json|csv|md|gpx|html] [--out file|-]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseGPX, analyze, planRace, parseDuration, fmtDuration, fmtPace, planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toRaceCardHTML, CARD_SIZES } from '../src/core/index.js';
+import { parseGPX, analyze, planRace, parseDuration, fmtDuration, fmtPace, planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toRaceCardHTML, CARD_SIZES, projectFromCheckpoint, elapsedFromClock, FINISH_KEY } from '../src/core/index.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i > -1 ? args[i + 1] : def; };
 const file = args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--'))) || 'samples/55km-prenn-trail-summit-2026.gpx';
 const target = opt('target');
-if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
+if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--climb -1|0|1] [--date YYYY-MM-DD] [--utc 7] [--lock "CP C2=1:10"] [--checkin "CP C2=08:40"] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
 
 const gpx = parseGPX(fs.readFileSync(file, 'utf8'));
 const r = analyze(gpx);
@@ -17,7 +17,18 @@ const p = planRace(r, {
   targetSec: parseDuration(target), startTime: opt('start', '05:00'), stopProfile: opt('stops', 'typical'),
   stopSec: opt('stop') != null ? +opt('stop') * 60 : null, timeLimitSec: opt('limit') ? parseDuration(opt('limit')) : null,
   fatigue: +opt('fatigue', 10) / 100, technicality: opt('tech', 'mixed'), lang: opt('lang', 'en'),
+  climbEffort: +opt('climb', 0), date: opt('date', null), utcOffset: opt('utc') != null ? +opt('utc') : null,
+  legTimes: Object.fromEntries(args.flatMap((a, i) => (a === '--lock' ? [args[i + 1]] : [])).map(v => v.split('='))
+    .map(([k, t]) => [/^(finish|đích)$/i.test(k.trim()) ? FINISH_KEY : k.trim(), parseDuration(t)])),
 });
+// --checkin "CP C2=08:40": where you are vs the plan, and the new ETAs
+if (opt('checkin')) {
+  const [k, t] = opt('checkin').split('=');
+  const pr = projectFromCheckpoint(p, k.trim(), elapsedFromClock(p.options.startTime, t.trim()));
+  console.log(`${pr.name}: ${pr.deltaSec <= 0 ? 'ahead' : 'behind'} ${fmtDuration(Math.abs(pr.deltaSec))} · pace ×${pr.ratio.toFixed(2)} · finish ~${pr.finishClock}`);
+  for (const r of pr.rows) console.log(`  ${r.name.padEnd(10)} plan ${r.plannedClock}  →  ${r.projectedClock}`);
+  process.exit(0);
+}
 const s = p.summary;
 
 // --format json|csv|md|gpx|html [--out file]  → write the plan instead of printing tables

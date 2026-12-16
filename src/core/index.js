@@ -11,6 +11,9 @@ export { analyze, DEFAULT_OPTIONS } from './analyze.js';
 export {
   planRace, adviseRace, gradeFactor, minettiCost, modeForGrade, parseDuration, parsePace,
   fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, TECHNICALITY, MODES,
+  projectFromCheckpoint, elapsedFromClock, FINISH_KEY,
 } from './strategy.js';
+export { sunTimes, guessUtcOffset, darkSections, fmtMinutes } from './daylight.js';
+export { fetchLegWeather, weatherSource, weatherSummary } from './weather.js';
 export { planRecord, exportPlan, toJSON, toCSV, toMarkdown, toGPX, toHTML, planFileStem, EXPORT_FORMATS } from './plan-export.js';
 export { toRaceCardHTML, profileSVG, CARD_SIZES } from './race-card.js';
