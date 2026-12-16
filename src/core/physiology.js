@@ -148,6 +148,7 @@ export function physiologyForPlan(plan, runner) {
     }
     if (!runner.hasFitness) { binHr.push(null); continue; }
     const it = intensityOf(vo2, runner);
+    bn.vo2 = vo2; bn.cost = effCost(bn.grade, tech) * econAt(tMid); bn.drift = driftAt(tMid);
     bn.intensity = it;
     tIntensity += it * bn.sec; tMoving += bn.sec;
     if (runner.hasHR) {

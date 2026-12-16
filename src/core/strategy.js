@@ -219,7 +219,7 @@ export function planRace(analysis, options = {}) {
       const x = Math.min(1, ((dist[a] + dist[b]) / 2) / (FATIGUE_PLATEAU * L));
       const fat = 1 + o.fatigue * x * (grade >= 2.5 ? UPHILL_FATIGUE : 1);
       const weight = len / 1000 * factor * fat;
-      bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, factor, fat, weight, mode: modeFor(grade) });
+      bins.push({ i0: a, i1: b, startM: dist[a], endM: dist[b], grade, base, factor, fat, weight, mode: modeFor(grade) });
       totalWeight += weight;
     }
     a = b;
@@ -291,6 +291,7 @@ export function planRace(analysis, options = {}) {
   // 4. cumulative moving time at each bin boundary → time at any distance
   const cumT = [0];
   for (const bn of bins) {
+    bn.scale = legScale[bn.leg];
     bn.sec = bn.capSec ?? bn.weight * flatPace * legScale[bn.leg];
     bn.paceSec = bn.sec / ((bn.endM - bn.startM) / 1000);
     bn.mode = modeFor(bn.grade, 1000 / bn.paceSec);
@@ -387,6 +388,8 @@ export function planRace(analysis, options = {}) {
   const modeTotal = modeSecs(0, L / 1000);
   const summary = {
     finishSec, movingSec, stopsSec, aidCount: aid.length,
+    totalWeight, lockedSec, lockedW,
+    cappedSec: bins.reduce((t, b) => t + (b.capSec || 0), 0), cappedW: bins.reduce((t, b) => t + (b.capSec ? b.weight : 0), 0),
     stopShare: stopsSec / finishSec,
     limitMarginSec: o.timeLimitSec ? o.timeLimitSec - finishSec : null,
     finishClock: fmtClock(o.startTime, finishSec),

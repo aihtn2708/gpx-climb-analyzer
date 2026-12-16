@@ -4,6 +4,7 @@ import {
   projectFromCheckpoint, elapsedFromClock,
 } from '../core/strategy.js';
 import { guessUtcOffset } from '../core/daylight.js';
+import { explainSummary, explainBin, showExplain } from './explain.js';
 import { fetchLegWeather } from '../core/weather.js';
 import { planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toHTML } from '../core/plan-export.js';
 import { toRaceCardHTML } from '../core/race-card.js';
@@ -57,6 +58,19 @@ export class StrategyPanel {
     this.plan = null;
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
     this.#loadRunner();
+    // "how was this simulated?" tooltips on the summary cards (hover, focus or tap)
+    this.exTip = document.createElement('div'); this.exTip.className = 'ex-tip'; this.exTip.hidden = true; document.body.appendChild(this.exTip);
+    const cardEx = (e) => {
+      const c = e.target.closest && e.target.closest('#stSummary .card');
+      if (!c || !this.explains || !this.explains[c.dataset.ex]) return;
+      showExplain(this.exTip, this.explains[c.dataset.ex], c.getBoundingClientRect());
+    };
+    $('stSummary').addEventListener('mouseover', cardEx);
+    $('stSummary').addEventListener('focusin', cardEx);
+    $('stSummary').addEventListener('click', cardEx);
+    $('stSummary').addEventListener('mouseleave', () => { this.exTip.hidden = true; });
+    $('stSummary').addEventListener('focusout', () => { this.exTip.hidden = true; });
+    document.addEventListener('scroll', () => { this.exTip.hidden = true; }, { passive: true });
     RUNNER_FIELDS.forEach(id => $(id).addEventListener('input', () => {
       $('rnCapValWrap').hidden = $('rnCap').value !== 'custom';
       this.#saveRunner(); this.update();
@@ -76,7 +90,7 @@ export class StrategyPanel {
     });
     const cv = $('stChart');
     cv.addEventListener('mousemove', (e) => this.#hover(e));
-    cv.addEventListener('mouseleave', () => { $('stTip').hidden = true; });
+    cv.addEventListener('mouseleave', () => { $('stTip').hidden = true; this.exTip.hidden = true; });
     window.addEventListener('resize', () => this.#drawChart());
   }
 
@@ -194,25 +208,26 @@ export class StrategyPanel {
   #renderSummary() {
     const s = this.plan.summary, o = this.plan.options, en = o.lang === 'en';
     const cards = [
-      [fmtDuration(s.finishSec), en ? 'Finish time' : 'Thời gian về đích', ''],
-      [s.finishClock, en ? 'Finish clock' : 'Giờ về đích', ''],
-      [fmtPace(s.flatPaceSec) + '<small>/km</small>', en ? 'Flat-equivalent pace' : 'Pace quy đổi đường bằng', ''],
-      [fmtPace(s.avgPaceSec) + '<small>/km</small>', en ? 'Avg moving pace' : 'Pace di chuyển TB', ''],
-      [fmtPace(s.effortPaceSec) + '<small>/km-e</small>', `${en ? 'Per km-effort' : 'Pace km-effort'} (${s.kmEffort.toFixed(1)})`, ''],
-      [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid, ${(s.stopShare * 100).toFixed(1)}%)` : `Di chuyển + dừng (${s.aidCount} trạm, ${(s.stopShare * 100).toFixed(1)}%)`, ''],
+      [fmtDuration(s.finishSec), en ? 'Finish time' : 'Thời gian về đích', 'finish'],
+      [s.finishClock, en ? 'Finish clock' : 'Giờ về đích', 'clock'],
+      [fmtPace(s.flatPaceSec) + '<small>/km</small>', en ? 'Flat-equivalent pace' : 'Pace quy đổi đường bằng', 'flat'],
+      [fmtPace(s.avgPaceSec) + '<small>/km</small>', en ? 'Avg moving pace' : 'Pace di chuyển TB', 'avg'],
+      [fmtPace(s.effortPaceSec) + '<small>/km-e</small>', `${en ? 'Per km-effort' : 'Pace km-effort'} (${s.kmEffort.toFixed(1)})`, 'eff'],
+      [fmtDuration(s.movingSec) + ' + ' + fmtDuration(s.stopsSec), en ? `Moving + stops (${s.aidCount} aid, ${(s.stopShare * 100).toFixed(1)}%)` : `Di chuyển + dừng (${s.aidCount} trạm, ${(s.stopShare * 100).toFixed(1)}%)`, 'stops'],
     ];
     if (this.plan.daylight) {
       const c = this.plan.daylight.clocks;
-      cards.push([`${c.sunrise} · ${c.sunset}`, en ? `Sunrise · sunset (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})` : `Mặt trời mọc · lặn (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})`, '']);
+      cards.push([`${c.sunrise} · ${c.sunset}`, en ? `Sunrise · sunset (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})` : `Mặt trời mọc · lặn (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})`, 'sun']);
     }
     const ph = this.plan.physio;
-    if (ph && ph.predictedSec) cards.push([fmtDuration(ph.predictedSec), en ? 'Fitness-based estimate' : 'Ước tính theo thể lực', '']);
-    if (ph && ph.hrAvg) cards.push([`${ph.hrAvg}<small>bpm</small>`, ph.capBpm ? (en ? `Avg HR · cap ${ph.capBpm}` : `HR TB · giới hạn ${ph.capBpm}`) : (en ? 'Estimated avg HR' : 'HR trung bình dự kiến'), '']);
-    if (ph && ph.kcal) cards.push([`${Math.round(ph.kcal).toLocaleString(en ? 'en-US' : 'vi-VN')}<small>kcal</small>`, en ? `Energy (${Math.round(ph.kcalPerHour)}/h)` : `Năng lượng (${Math.round(ph.kcalPerHour)}/giờ)`, '']);
+    if (ph && ph.predictedSec) cards.push([fmtDuration(ph.predictedSec), en ? 'Fitness-based estimate' : 'Ước tính theo thể lực', 'fit']);
+    if (ph && ph.hrAvg) cards.push([`${ph.hrAvg}<small>bpm</small>`, ph.capBpm ? (en ? `Avg HR · cap ${ph.capBpm}` : `HR TB · giới hạn ${ph.capBpm}`) : (en ? 'Estimated avg HR' : 'HR trung bình dự kiến'), 'hr']);
+    if (ph && ph.kcal) cards.push([`${Math.round(ph.kcal).toLocaleString(en ? 'en-US' : 'vi-VN')}<small>kcal</small>`, en ? `Energy (${Math.round(ph.kcalPerHour)}/h)` : `Năng lượng (${Math.round(ph.kcalPerHour)}/giờ)`, 'kcal']);
     if (s.limitMarginSec != null) {
-      cards.push([(s.limitMarginSec < 0 ? '−' : '+') + fmtDuration(Math.abs(s.limitMarginSec)), en ? `vs limit ${fmtDuration(o.timeLimitSec)}` : `So với giới hạn ${fmtDuration(o.timeLimitSec)}`, '']);
+      cards.push([(s.limitMarginSec < 0 ? '−' : '+') + fmtDuration(Math.abs(s.limitMarginSec)), en ? `vs limit ${fmtDuration(o.timeLimitSec)}` : `So với giới hạn ${fmtDuration(o.timeLimitSec)}`, 'limit']);
     }
-    $('stSummary').innerHTML = cards.map(([v, k]) => `<div class="card"><div class="v">${v}</div><div class="k">${esc(k)}</div></div>`).join('');
+    this.explains = explainSummary(this.plan, this.analysis);
+    $('stSummary').innerHTML = cards.map(([v, k, key]) => `<div class="card${this.explains[key] ? ' has-ex' : ''}" data-ex="${key}" tabindex="0"><div class="v">${v}</div><div class="k">${esc(k)}</div></div>`).join('');
   }
 
   #renderAdvice() {
@@ -445,10 +460,12 @@ export class StrategyPanel {
     const b = this.plan.bins.find(bn => m >= bn.startM && m <= bn.endM) || this.plan.bins[this.plan.bins.length - 1];
     const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi;
     const el = this.plan.elapsedAt(m / 1000);
-    tip.hidden = false;
+    tip.hidden = true;            // the explain box below replaces the one-line tip
     tip.style.left = x(m) + 'px';
     tip.style.top = '40px';
     tip.textContent = `km ${(m / 1000).toFixed(1)} · ${b.grade.toFixed(0)}% · ${lab[b.mode]} · ${fmtPace(b.paceSec)}/km${b.hr ? ` · ~${Math.round(b.hr)} bpm` : ''} · ${fmtClock(this.plan.options.startTime, el)} (${fmtDuration(el)})`;
+    // full simulation of this section in the explain box, under the chart
+    showExplain(this.exTip, explainBin(this.plan, b, (mm) => lab[mm]), { side: true, x: evt.clientX, y: evt.clientY });
   }
 
   // -------------------------------------------------------------- exports
