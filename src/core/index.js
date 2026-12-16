@@ -13,3 +13,4 @@ export {
   fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, TECHNICALITY, MODES,
 } from './strategy.js';
 export { planRecord, exportPlan, toJSON, toCSV, toMarkdown, toGPX, toHTML, planFileStem, EXPORT_FORMATS } from './plan-export.js';
+export { toRaceCardHTML, profileSVG, CARD_SIZES } from './race-card.js';

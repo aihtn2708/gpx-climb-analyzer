@@ -3,6 +3,7 @@ import {
   planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, STATION_TYPES,
 } from '../core/strategy.js';
 import { planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toHTML } from '../core/plan-export.js';
+import { toRaceCardHTML } from '../core/race-card.js';
 import { $, esc, status, downloadBlob, fileStem, hiDpiContext } from './dom.js';
 
 const MODE_COLORS = { run: '#2fbf3a', mixed: '#ffd21a', hike: '#ff2a2a', down: '#3a9bff', steepDown: '#8b5cf6' };
@@ -316,12 +317,17 @@ export class StrategyPanel {
     if (!this.plan) return;
     if (fmt === 'band') { this.printBand(); return; }
     const rec = this.record();
-    if (fmt === 'pdf') {
-      const html = toHTML(rec, { chartPng: this.#chartPng(), autoPrint: true });
+    if (fmt === 'pdf' || fmt.startsWith('card-')) {
+      const html = fmt === 'pdf'
+        ? toHTML(rec, { chartPng: this.#chartPng(), autoPrint: true })
+        : toRaceCardHTML(this.analysis, this.plan, rec, {
+          size: fmt.slice(5), gelCarbs: +$('stGel').value || 25, autoPrint: true,
+          fontBase: new URL('fonts/', location.href).href,
+        });
       const w = window.open('', '_blank');
       if (w) { w.document.write(html); w.document.close(); return; }
       // pop-ups blocked: download the printable page instead
-      downloadBlob(new Blob([html], { type: 'text/html' }), planFileStem(rec) + '.html');
+      downloadBlob(new Blob([html], { type: 'text/html' }), planFileStem(rec) + (fmt === 'pdf' ? '' : '_card') + '.html');
       status(rec.settings.lang === 'en' ? 'Pop-ups are blocked: downloaded the report as HTML — open it and print to PDF.'
         : 'Cửa sổ bật lên bị chặn: đã tải báo cáo dạng HTML — mở file và chọn In → Lưu PDF.', true);
       return;

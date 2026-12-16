@@ -11,6 +11,7 @@ digraph modules {
     analyze  [label="analyze.js",  fillcolor="#fef9c3", color="#ca8a04"];
     strategy [label="strategy.js", fillcolor="#fce7f3", color="#db2777"];
     export   [label="plan-export.js", fillcolor="#fce7f3", color="#db2777"];
+    card     [label="race-card.js", fillcolor="#fce7f3", color="#db2777"];
     dem      [label="dem.js",      fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
     profile  [label="profile.js",  fillcolor="#dcfce7", color="#16a34a"];
     segments [label="segments.js", fillcolor="#ffedd5", color="#ea580c"];
@@ -25,7 +26,7 @@ digraph modules {
   analyze -> profile; analyze -> segments; analyze -> waypoints;
   strategy -> profile; dem -> profile; export -> strategy;
   segments -> stats; profile -> geo; waypoints -> geo;
-  {rank=same; export}
+  {rank=same; export; card}
   {rank=same; analyze; strategy; dem}
   {rank=same; profile; segments; waypoints}
   {rank=same; stats; geo; gpx; grades}

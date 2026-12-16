@@ -32,7 +32,7 @@ Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, sta
 - **Segmentation**: resample every 10 m → smooth → hysteresis (zig-zag) turning points → merge climbs split by small dips → trim flat lead-in/run-out
 - **Per segment stats**: length, gain, avg grade, steepest 100 m / 500 m / 1 km (with position), FIETS difficulty index, Strava-style category (Cat 4 → HC)
 - **Visuals**: interactive map (OpenTopoMap / OSM), grade-coloured elevation profile with hover, sortable table, CSV export
-- **Race strategy (SUB target)**: enter a finish target such as `sub 9:00` and get a grade-adjusted plan. It includes arrival times at every aid station (with cut-off margins), time and climb rate for every climb, run/hike guidance, per-km splits, fluid and carbs to carry, and prioritised advice. Export the full plan as a **PDF report**, a **GPX for your watch** (aid stations named with planned arrival times), Markdown, JSON or CSV, or print a pace band
+- **Race strategy (SUB target)**: enter a finish target such as `sub 9:00` and get a grade-adjusted plan. It includes arrival times at every aid station (with cut-off margins), time and climb rate for every climb, run/hike guidance, per-km splits, fluid and carbs to carry, and prioritised advice. Print a **pocket race card** to carry with your bib (A6, A7, or front and back on A4 to cut and fold), or export the full plan as a **PDF report**, a **GPX for your watch** (aid stations named with planned arrival times), Markdown, JSON or CSV, or print a pace band
 - **Poster**: like the example - title, km range, auto-generated description (“Gần 1 km sau khi rời khỏi CP C2…”), 4 stats, mini map, grade-coloured profile, steepest-window bracket. Custom background photo, VI/EN, 4 sizes (1620², 1080², 4:5, 9:16), editable texts, custom km range
 
 ## Run locally
@@ -86,6 +86,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `gradeFactor`, `parseDuration`, `fmtPace`, `fmtClock` |
 | `plan-export.js` | Race plan → JSON, CSV, Markdown, watch GPX, printable HTML/PDF (see [Exporting the plan](#exporting-the-plan)) | `planRecord`, `exportPlan`, `toGPX`, `toHTML` |
+| `race-card.js` | Printable pocket race card from a plan record; imports nothing | `toRaceCardHTML`, `profileSVG`, `CARD_SIZES` |
 
 ### Pipeline: GPX → ranked segments
 
@@ -275,7 +276,22 @@ In the app, pick a format under **Xuất kế hoạch** and press **Xuất**. Fr
 | **JSON** | The full record, `format: "gpx-climb-analyzer/race-plan"`, `version: 1` | other tools, spreadsheets, archiving |
 | **CSV** | One sheet with a `section` column (station · climb · descent · km) | Excel / Google Sheets |
 | **HTML** | The PDF report as a page, without the print dialog | web sharing |
+| **Pocket race card** | A double-sided card to carry with your bib (see below) | race day, in the bib pocket |
 | **Pace band** | A narrow strip with stations, planned times and cut-offs | taping to a pole or wrist |
+
+**Pocket race card** (`src/core/race-card.js`). It is printed in black on white, and the course profile is an SVG, so it stays sharp at any size.
+
+- **Front:** course name, SUB target, start → finish clock, time limit and a blank BIB field. Below that, the course profile with climbs shaded and every aid station marked with its planned arrival time. Then a table with one row per station: km, D+/D−, pace, arrival time (in large type), cut-off, and what to carry (ml of water and number of gels).
+- **Back:** fuel per leg (time, water, gels, sodium), the key climbs with their start clock, three or four short reminders (start easy, how to take the hardest climb, the longest leg, how often to eat), lines for notes, and an SOS / race HQ line.
+
+| Size | Page | Notes |
+|---|---|---|
+| `a6` (default) | 105 × 148 mm, 2 pages | print double-sided, flipping on the short edge |
+| `a4fold` | A4 sheet | front and back side by side: cut along the outer line and fold on the dashed middle line, giving a double-sided A6 card |
+| `a7` | 74 × 105 mm, 2 pages | smallest; the back drops the notes lines and shows 3 climbs and 3 reminders |
+
+Gel counts use **Carb mỗi gel** (default 25 g). Print at **100% / actual size** with no margins, and keep the card in a small zip bag. CLI: `npm run plan -- course.gpx --target 9:00 --format card --card a4fold --gel 25`.
+
 
 #### References
 
@@ -337,6 +353,7 @@ src/
     analyze.js             top-level analyze() + DEFAULT_OPTIONS
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
     plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report
+    race-card.js           pocket race card (A6 / A7 / A4 cut & fold) with SVG course profile
     index.js               public API
   poster/
     render.js              poster renderer (Canvas 2D), one function per layer

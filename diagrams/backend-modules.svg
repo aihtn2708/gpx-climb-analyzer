@@ -38,18 +38,18 @@
 <!-- analyze -->
 <g id="node3" class="node">
 <title>analyze</title>
-<path fill="#fef9c3" stroke="#ca8a04" d="M228,-178C228,-178 165,-178 165,-178 159,-178 153,-172 153,-166 153,-166 153,-154 153,-154 153,-148 159,-142 165,-142 165,-142 228,-142 228,-142 234,-142 240,-148 240,-154 240,-154 240,-166 240,-166 240,-172 234,-178 228,-178"/>
-<text text-anchor="middle" x="196.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">analyze.js</text>
+<path fill="#fef9c3" stroke="#ca8a04" d="M227,-178C227,-178 164,-178 164,-178 158,-178 152,-172 152,-166 152,-166 152,-154 152,-154 152,-148 158,-142 164,-142 164,-142 227,-142 227,-142 233,-142 239,-148 239,-154 239,-154 239,-166 239,-166 239,-172 233,-178 227,-178"/>
+<text text-anchor="middle" x="195.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">analyze.js</text>
 </g>
 <!-- index&#45;&gt;analyze -->
 <g id="edge2" class="edge">
 <title>index&#45;&gt;analyze</title>
-<path fill="none" stroke="#6b7280" d="M89.27,-214.99C90.84,-214.2 92.44,-213.4 94.08,-212.57"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="95.35,-214.68 100.5,-209.34 93.15,-210.3 95.35,-214.68"/>
+<path fill="none" stroke="#6b7280" d="M89.03,-214.99C90.63,-214.18 92.27,-213.35 93.94,-212.51"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="95.37,-214.53 100.5,-209.18 93.15,-210.16 95.37,-214.53"/>
 <text text-anchor="middle" x="168" y="-194" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#6b7280"> re&#45;exports all</text>
 </g>
 <!-- profile -->
-<g id="node7" class="node">
+<g id="node8" class="node">
 <title>profile</title>
 <path fill="#dcfce7" stroke="#16a34a" d="M444,-115C444,-115 389,-115 389,-115 383,-115 377,-109 377,-103 377,-103 377,-91 377,-91 377,-85 383,-79 389,-79 389,-79 444,-79 444,-79 450,-79 456,-85 456,-91 456,-91 456,-103 456,-103 456,-109 450,-115 444,-115"/>
 <text text-anchor="middle" x="416.5" y="-93.9" font-family="Helvetica,sans-Serif" font-size="12.00">profile.js</text>
@@ -57,11 +57,11 @@
 <!-- analyze&#45;&gt;profile -->
 <g id="edge3" class="edge">
 <title>analyze&#45;&gt;profile</title>
-<path fill="none" stroke="#6b7280" d="M240.27,-147.85C286.5,-136.05 354.38,-118.62 366.5,-115 367.65,-114.66 368.81,-114.3 369.98,-113.94"/>
+<path fill="none" stroke="#6b7280" d="M239.29,-148.13C281.7,-137.54 342.93,-122.03 366.5,-115 367.65,-114.66 368.81,-114.31 369.98,-113.95"/>
 <polygon fill="#6b7280" stroke="#6b7280" points="370.8,-116.26 376.74,-111.82 369.33,-111.58 370.8,-116.26"/>
 </g>
 <!-- segments -->
-<g id="node8" class="node">
+<g id="node9" class="node">
 <title>segments</title>
 <path fill="#ffedd5" stroke="#ea580c" d="M219.5,-115C219.5,-115 143.5,-115 143.5,-115 137.5,-115 131.5,-109 131.5,-103 131.5,-103 131.5,-91 131.5,-91 131.5,-85 137.5,-79 143.5,-79 143.5,-79 219.5,-79 219.5,-79 225.5,-79 231.5,-85 231.5,-91 231.5,-91 231.5,-103 231.5,-103 231.5,-109 225.5,-115 219.5,-115"/>
 <text text-anchor="middle" x="181.5" y="-93.9" font-family="Helvetica,sans-Serif" font-size="12.00">segments.js</text>
@@ -69,11 +69,11 @@
 <!-- analyze&#45;&gt;segments -->
 <g id="edge4" class="edge">
 <title>analyze&#45;&gt;segments</title>
-<path fill="none" stroke="#6b7280" d="M192.24,-141.68C190.74,-135.58 189.02,-128.6 187.41,-122.04"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="189.77,-121.36 185.72,-115.15 185.01,-122.53 189.77,-121.36"/>
+<path fill="none" stroke="#6b7280" d="M191.53,-141.68C190.12,-135.58 188.52,-128.6 187.02,-122.04"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="189.39,-121.42 185.44,-115.15 184.61,-122.52 189.39,-121.42"/>
 </g>
 <!-- waypoints -->
-<g id="node9" class="node">
+<g id="node10" class="node">
 <title>waypoints</title>
 <path fill="#f3f4f6" stroke="#9ca3af" d="M343,-115C343,-115 266,-115 266,-115 260,-115 254,-109 254,-103 254,-103 254,-91 254,-91 254,-85 260,-79 266,-79 266,-79 343,-79 343,-79 349,-79 355,-85 355,-91 355,-91 355,-103 355,-103 355,-109 349,-115 343,-115"/>
 <text text-anchor="middle" x="304.5" y="-93.9" font-family="Helvetica,sans-Serif" font-size="12.00">waypoints.js</text>
@@ -81,47 +81,53 @@
 <!-- analyze&#45;&gt;waypoints -->
 <g id="edge5" class="edge">
 <title>analyze&#45;&gt;waypoints</title>
-<path fill="none" stroke="#6b7280" d="M226.87,-141.85C239.63,-134.64 254.59,-126.19 267.94,-118.65"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="269.47,-120.6 274.36,-115.03 267.06,-116.33 269.47,-120.6"/>
+<path fill="none" stroke="#6b7280" d="M226.15,-141.85C239.03,-134.64 254.12,-126.19 267.61,-118.65"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="269.17,-120.58 274.08,-115.03 266.77,-116.31 269.17,-120.58"/>
 </g>
 <!-- strategy -->
 <g id="node4" class="node">
 <title>strategy</title>
-<path fill="#fce7f3" stroke="#db2777" d="M351,-178C351,-178 286,-178 286,-178 280,-178 274,-172 274,-166 274,-166 274,-154 274,-154 274,-148 280,-142 286,-142 286,-142 351,-142 351,-142 357,-142 363,-148 363,-154 363,-154 363,-166 363,-166 363,-172 357,-178 351,-178"/>
-<text text-anchor="middle" x="318.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">strategy.js</text>
+<path fill="#fce7f3" stroke="#db2777" d="M352,-178C352,-178 287,-178 287,-178 281,-178 275,-172 275,-166 275,-166 275,-154 275,-154 275,-148 281,-142 287,-142 287,-142 352,-142 352,-142 358,-142 364,-148 364,-154 364,-154 364,-166 364,-166 364,-172 358,-178 352,-178"/>
+<text text-anchor="middle" x="319.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">strategy.js</text>
 </g>
 <!-- strategy&#45;&gt;profile -->
 <g id="edge6" class="edge">
 <title>strategy&#45;&gt;profile</title>
-<path fill="none" stroke="#6b7280" d="M346.06,-141.85C357.53,-134.7 370.96,-126.35 383,-118.85"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="384.5,-120.8 389.15,-115.03 381.91,-116.64 384.5,-120.8"/>
+<path fill="none" stroke="#6b7280" d="M346.78,-141.85C358.13,-134.7 371.43,-126.35 383.34,-118.85"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="384.81,-120.83 389.43,-115.03 382.2,-116.68 384.81,-120.83"/>
 </g>
 <!-- export -->
 <g id="node5" class="node">
 <title>export</title>
-<path fill="#fce7f3" stroke="#db2777" d="M361.5,-251C361.5,-251 275.5,-251 275.5,-251 269.5,-251 263.5,-245 263.5,-239 263.5,-239 263.5,-227 263.5,-227 263.5,-221 269.5,-215 275.5,-215 275.5,-215 361.5,-215 361.5,-215 367.5,-215 373.5,-221 373.5,-227 373.5,-227 373.5,-239 373.5,-239 373.5,-245 367.5,-251 361.5,-251"/>
-<text text-anchor="middle" x="318.5" y="-229.9" font-family="Helvetica,sans-Serif" font-size="12.00">plan&#45;export.js</text>
+<path fill="#fce7f3" stroke="#db2777" d="M362.5,-251C362.5,-251 276.5,-251 276.5,-251 270.5,-251 264.5,-245 264.5,-239 264.5,-239 264.5,-227 264.5,-227 264.5,-221 270.5,-215 276.5,-215 276.5,-215 362.5,-215 362.5,-215 368.5,-215 374.5,-221 374.5,-227 374.5,-227 374.5,-239 374.5,-239 374.5,-245 368.5,-251 362.5,-251"/>
+<text text-anchor="middle" x="319.5" y="-229.9" font-family="Helvetica,sans-Serif" font-size="12.00">plan&#45;export.js</text>
 </g>
 <!-- export&#45;&gt;strategy -->
 <g id="edge8" class="edge">
 <title>export&#45;&gt;strategy</title>
-<path fill="none" stroke="#6b7280" d="M318.5,-214.81C318.5,-205.92 318.5,-194.91 318.5,-185.17"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="320.95,-185.03 318.5,-178.03 316.05,-185.03 320.95,-185.03"/>
+<path fill="none" stroke="#6b7280" d="M319.5,-214.81C319.5,-205.92 319.5,-194.91 319.5,-185.17"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="321.95,-185.03 319.5,-178.03 317.05,-185.03 321.95,-185.03"/>
+</g>
+<!-- card -->
+<g id="node6" class="node">
+<title>card</title>
+<path fill="#fce7f3" stroke="#db2777" d="M216,-251C216,-251 141,-251 141,-251 135,-251 129,-245 129,-239 129,-239 129,-227 129,-227 129,-221 135,-215 141,-215 141,-215 216,-215 216,-215 222,-215 228,-221 228,-227 228,-227 228,-239 228,-239 228,-245 222,-251 216,-251"/>
+<text text-anchor="middle" x="178.5" y="-229.9" font-family="Helvetica,sans-Serif" font-size="12.00">race&#45;card.js</text>
 </g>
 <!-- dem -->
-<g id="node6" class="node">
+<g id="node7" class="node">
 <title>dem</title>
-<path fill="#dbeafe" stroke="#2563eb" stroke-dasharray="5,2" d="M441.5,-178C441.5,-178 397.5,-178 397.5,-178 391.5,-178 385.5,-172 385.5,-166 385.5,-166 385.5,-154 385.5,-154 385.5,-148 391.5,-142 397.5,-142 397.5,-142 441.5,-142 441.5,-142 447.5,-142 453.5,-148 453.5,-154 453.5,-154 453.5,-166 453.5,-166 453.5,-172 447.5,-178 441.5,-178"/>
-<text text-anchor="middle" x="419.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">dem.js</text>
+<path fill="#dbeafe" stroke="#2563eb" stroke-dasharray="5,2" d="M442.5,-178C442.5,-178 398.5,-178 398.5,-178 392.5,-178 386.5,-172 386.5,-166 386.5,-166 386.5,-154 386.5,-154 386.5,-148 392.5,-142 398.5,-142 398.5,-142 442.5,-142 442.5,-142 448.5,-142 454.5,-148 454.5,-154 454.5,-154 454.5,-166 454.5,-166 454.5,-172 448.5,-178 442.5,-178"/>
+<text text-anchor="middle" x="420.5" y="-156.9" font-family="Helvetica,sans-Serif" font-size="12.00">dem.js</text>
 </g>
 <!-- dem&#45;&gt;profile -->
 <g id="edge7" class="edge">
 <title>dem&#45;&gt;profile</title>
-<path fill="none" stroke="#6b7280" d="M418.65,-141.68C418.35,-135.71 418.02,-128.9 417.7,-122.46"/>
-<polygon fill="#6b7280" stroke="#6b7280" points="420.13,-122.02 417.34,-115.15 415.24,-122.26 420.13,-122.02"/>
+<path fill="none" stroke="#6b7280" d="M419.36,-141.68C418.97,-135.71 418.53,-128.9 418.1,-122.46"/>
+<polygon fill="#6b7280" stroke="#6b7280" points="420.53,-121.97 417.62,-115.15 415.64,-122.29 420.53,-121.97"/>
 </g>
 <!-- geo -->
-<g id="node11" class="node">
+<g id="node12" class="node">
 <title>geo</title>
 <path fill="#dcfce7" stroke="#16a34a" d="M443.5,-52C443.5,-52 403.5,-52 403.5,-52 397.5,-52 391.5,-46 391.5,-40 391.5,-40 391.5,-28 391.5,-28 391.5,-22 397.5,-16 403.5,-16 403.5,-16 443.5,-16 443.5,-16 449.5,-16 455.5,-22 455.5,-28 455.5,-28 455.5,-40 455.5,-40 455.5,-46 449.5,-52 443.5,-52"/>
 <text text-anchor="middle" x="423.5" y="-30.9" font-family="Helvetica,sans-Serif" font-size="12.00">geo.js</text>
@@ -133,7 +139,7 @@
 <polygon fill="#6b7280" stroke="#6b7280" points="423.17,-59.38 421.53,-52.15 418.3,-58.82 423.17,-59.38"/>
 </g>
 <!-- stats -->
-<g id="node10" class="node">
+<g id="node11" class="node">
 <title>stats</title>
 <path fill="#ede9fe" stroke="#7c3aed" d="M357.5,-52C357.5,-52 311.5,-52 311.5,-52 305.5,-52 299.5,-46 299.5,-40 299.5,-40 299.5,-28 299.5,-28 299.5,-22 305.5,-16 311.5,-16 311.5,-16 357.5,-16 357.5,-16 363.5,-16 369.5,-22 369.5,-28 369.5,-28 369.5,-40 369.5,-40 369.5,-46 363.5,-52 357.5,-52"/>
 <text text-anchor="middle" x="334.5" y="-30.9" font-family="Helvetica,sans-Serif" font-size="12.00">stats.js</text>
@@ -151,13 +157,13 @@
 <polygon fill="#6b7280" stroke="#6b7280" points="386,-56.98 391.11,-51.6 383.76,-52.62 386,-56.98"/>
 </g>
 <!-- gpx -->
-<g id="node12" class="node">
+<g id="node13" class="node">
 <title>gpx</title>
 <path fill="#f3f4f6" stroke="#9ca3af" d="M265,-52C265,-52 226,-52 226,-52 220,-52 214,-46 214,-40 214,-40 214,-28 214,-28 214,-22 220,-16 226,-16 226,-16 265,-16 265,-16 271,-16 277,-22 277,-28 277,-28 277,-40 277,-40 277,-46 271,-52 265,-52"/>
 <text text-anchor="middle" x="245.5" y="-30.9" font-family="Helvetica,sans-Serif" font-size="12.00">gpx.js</text>
 </g>
 <!-- grades -->
-<g id="node13" class="node">
+<g id="node14" class="node">
 <title>grades</title>
 <path fill="#f3f4f6" stroke="#9ca3af" d="M180,-52C180,-52 121,-52 121,-52 115,-52 109,-46 109,-40 109,-40 109,-28 109,-28 109,-22 115,-16 121,-16 121,-16 180,-16 180,-16 186,-16 192,-22 192,-28 192,-28 192,-40 192,-40 192,-46 186,-52 180,-52"/>
 <text text-anchor="middle" x="150.5" y="-30.9" font-family="Helvetica,sans-Serif" font-size="12.00">grades.js</text>
