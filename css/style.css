@@ -148,3 +148,13 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px
 .rd-sum { font: 700 18px var(--cond); margin: 4px 0 8px; }
 .ahead { color: #2fbf3a; } .behind { color: #ff8a12; } .late { color: #ff4d4d; }
 .wx { white-space: nowrap; font-size: 12px; color: var(--muted); }
+
+/* course summary: all cards on one line, smaller route name */
+#summary { grid-template-columns: minmax(0, 1.5fr) repeat(6, minmax(0, 1fr)); }
+#summary .card { min-width: 0; padding: 10px 12px; }
+#summary .card .v { font-size: 26px; white-space: nowrap; }
+#summary .card.title { grid-column: auto; }
+#summary .card.title .v { font-size: 16px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 1100px) { #summary { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 600px)  { #summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } #summary .card.title { grid-column: span 2; } }
