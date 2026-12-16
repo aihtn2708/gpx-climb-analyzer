@@ -18,6 +18,19 @@ const KIND_LABELS = {
   vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
   en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
 };
+const RUNNER_FIELDS = ['rnWeight', 'rnPack', 'rnAge', 'rnHrRest', 'rnHrMax', 'rnVo2', 'rnRecent', 'rnCap', 'rnCapVal'];
+const RUNNER_KEY = 'gca.runner.v1';
+const ZONE_COLORS = ['#7d8a80', '#2fbf3a', '#d7f23a', '#ff8a12', '#ff4d4d'];
+
+/** "21.1 1:50", "10k 48:00", "HM 1:50", "M 3:55" → {km, sec} */
+export function parseRecent(text) {
+  const m = String(text || '').trim().toLowerCase().replace(',', '.').match(/^(hm|half|m|marathon|fm|\d+(?:\.\d+)?)\s*(?:k|km)?\s+(.+)$/);
+  if (!m) return null;
+  const km = /^(hm|half)$/.test(m[1]) ? 21.0975 : /^(m|marathon|fm)$/.test(m[1]) ? 42.195 : +m[1];
+  const sec = parseDuration(m[2]);
+  return km > 0 && sec > 0 ? { km, sec } : null;
+}
+
 const FIELDS = ['stTarget', 'stStart', 'stStopProfile', 'stLimit', 'stFatigue', 'stClimb', 'stDate', 'stTz', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
 const TYPE_LABELS = {
   vi: { water: 'Nước', aid: 'Tiếp tế', major: 'Trạm lớn' },
@@ -43,6 +56,11 @@ export class StrategyPanel {
     this.analysis = null;
     this.plan = null;
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
+    this.#loadRunner();
+    RUNNER_FIELDS.forEach(id => $(id).addEventListener('input', () => {
+      $('rnCapValWrap').hidden = $('rnCap').value !== 'custom';
+      this.#saveRunner(); this.update();
+    }));
     $('stExportBtn').addEventListener('click', () => this.exportAs($('stExportFmt').value));
     $('stWeatherBtn').addEventListener('click', () => this.loadWeather());
     ['rdStation', 'rdTime'].forEach(id => $(id).addEventListener('input', () => this.#renderRaceDay()));
@@ -96,7 +114,43 @@ export class StrategyPanel {
       utcOffset: $('stTz').value === '' ? null : +$('stTz').value,
       weather: this.weather && this.weather.date && this.weather.forDate === $('stDate').value ? this.weather.points : null,
       weatherMeta: this.weather ? { kind: this.weather.source, date: this.weather.date } : null,
+      runner: this.#runner(),
+      hrCap: $('rnCap').value === 'auto' ? 'auto' : $('rnCap').value === 'custom' && +$('rnCapVal').value > 0 ? +$('rnCapVal').value : null,
     };
+  }
+
+  #runner() {
+    const n = (id) => ($(id).value === '' ? null : +$(id).value);
+    const r = { weightKg: n('rnWeight'), packKg: n('rnPack') ?? 0, age: n('rnAge'), hrRest: n('rnHrRest'), hrMax: n('rnHrMax'), vo2max: n('rnVo2'), recent: parseRecent($('rnRecent').value) };
+    return r.weightKg || r.age || r.hrRest || r.hrMax || r.vo2max || r.recent ? r : null;
+  }
+
+  #loadRunner() {
+    try {
+      const v = JSON.parse(localStorage.getItem(RUNNER_KEY) || 'null');
+      if (v) RUNNER_FIELDS.forEach(id => { if (v[id] != null) $(id).value = v[id]; });
+      if (v && Object.values(v).some(x => x !== '' && x != null)) $('rnBox').open = true;
+    } catch { /* storage unavailable */ }
+    $('rnCapValWrap').hidden = $('rnCap').value !== 'custom';
+  }
+
+  #saveRunner() {
+    try { localStorage.setItem(RUNNER_KEY, JSON.stringify(Object.fromEntries(RUNNER_FIELDS.map(id => [id, $(id).value])))); } catch { /* ignore */ }
+  }
+
+  #renderRunnerInfo() {
+    const ph = this.plan.physio, en = this.plan.options.lang === 'en', box = $('rnInfo');
+    if (!ph) { box.innerHTML = en ? 'Enter at least weight, resting HR + age, VO2max or a recent race.' : 'Nhập ít nhất cân nặng, HR nghỉ + tuổi, VO2max hoặc một thành tích gần đây.'; return; }
+    const r = ph.runner, parts = [];
+    const src = { given: en ? 'entered' : 'bạn nhập', age: en ? '208 − 0.7 × age' : '208 − 0.7 × tuổi', race: en ? 'from your race (Daniels VDOT)' : 'từ thành tích (Daniels VDOT)', hr: en ? '15.3 × HRmax / HRrest, rough' : '15.3 × HRmax / HRnghỉ, ước lượng thô' };
+    if (r.hrMax) parts.push(`HR max ${r.hrMax} (${src[r.hrMaxSource]})`);
+    if (r.vo2max) parts.push(`VO2max ${r.vo2max.toFixed(1)} (${src[r.vo2Source]})`);
+    if (!r.hasHR) parts.push(en ? 'add resting HR and max HR (or age) for heart-rate estimates' : 'thêm HR nghỉ và HR max (hoặc tuổi) để ước tính nhịp tim');
+    if (!r.hasFitness) parts.push(en ? 'add VO2max or a recent race for the fitness estimate' : 'thêm VO2max hoặc thành tích để ước tính theo thể lực');
+    let zones = '';
+    if (ph.zones) zones = '<div class="zones">' + ph.zones.map((z, k) => `<span style="flex:${Math.max(0.0001, z.share)};background:${ZONE_COLORS[k]}" title="Z${z.z} ${z.lo}–${z.hi} bpm · ${Math.round(z.share * 100)}%"></span>`).join('') + '</div>'
+      + '<div class="zone-legend">' + ph.zones.map((z, k) => `<span><i style="background:${ZONE_COLORS[k]}"></i>Z${z.z} ${z.lo}–${z.hi} · ${Math.round(z.share * 100)}%</span>`).join('') + '</div>';
+    box.innerHTML = esc(parts.join(' · ')) + zones;
   }
 
   update() {
@@ -115,6 +169,7 @@ export class StrategyPanel {
       return;
     }
     this.#renderSummary();
+    this.#renderRunnerInfo();
     this.#renderAdvice();
     this.#renderLegs();
     this.#renderClimbs();
@@ -150,6 +205,10 @@ export class StrategyPanel {
       const c = this.plan.daylight.clocks;
       cards.push([`${c.sunrise} · ${c.sunset}`, en ? `Sunrise · sunset (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})` : `Mặt trời mọc · lặn (UTC${this.plan.daylight.utcOffset >= 0 ? '+' : ''}${this.plan.daylight.utcOffset})`, '']);
     }
+    const ph = this.plan.physio;
+    if (ph && ph.predictedSec) cards.push([fmtDuration(ph.predictedSec), en ? 'Fitness-based estimate' : 'Ước tính theo thể lực', '']);
+    if (ph && ph.hrAvg) cards.push([`${ph.hrAvg}<small>bpm</small>`, ph.capBpm ? (en ? `Avg HR · cap ${ph.capBpm}` : `HR TB · giới hạn ${ph.capBpm}`) : (en ? 'Estimated avg HR' : 'HR trung bình dự kiến'), '']);
+    if (ph && ph.kcal) cards.push([`${Math.round(ph.kcal).toLocaleString(en ? 'en-US' : 'vi-VN')}<small>kcal</small>`, en ? `Energy (${Math.round(ph.kcalPerHour)}/h)` : `Năng lượng (${Math.round(ph.kcalPerHour)}/giờ)`, '']);
     if (s.limitMarginSec != null) {
       cards.push([(s.limitMarginSec < 0 ? '−' : '+') + fmtDuration(Math.abs(s.limitMarginSec)), en ? `vs limit ${fmtDuration(o.timeLimitSec)}` : `So với giới hạn ${fmtDuration(o.timeLimitSec)}`, '']);
     }
@@ -176,6 +235,8 @@ export class StrategyPanel {
     const head = en
       ? ['Leg', 'Km', 'D+ / D−', 'Moving (edit = lock)', 'Pace', 'Terrain', 'Arrive', 'Station', 'Stop (min)', 'Cut-off', 'Margin', 'Carry (fluid · carbs)']
       : ['Chặng', 'Km', 'D+ / D−', 'Di chuyển (sửa = khóa)', 'Pace', 'Địa hình', 'Đến lúc', 'Loại trạm', 'Dừng (phút)', 'Cut-off', 'Dư', 'Mang theo (nước · carb)'];
+    const legHr = this.plan.legs.some(l => l.hr);
+    if (legHr) head.push(en ? 'HR avg' : 'HR TB');
     if (this.plan.weather) head.push(en ? 'Weather' : 'Thời tiết');
     const TL = TYPE_LABELS[this.plan.options.lang] || TYPE_LABELS.vi;
     const wx = (w) => (w ? `<span class="wx">${w.tempC != null ? Math.round(w.tempC) + '°' : ''}${w.apparentC != null && Math.abs(w.apparentC - w.tempC) >= 2 ? ` (${Math.round(w.apparentC)}°)` : ''}${w.precipProb != null ? ` · ☔${Math.round(w.precipProb)}%` : w.precipMm ? ` · ☔${w.precipMm} mm` : ''}${w.windKmh != null ? ` · ${Math.round(w.windKmh)} km/h` : ''}</span>` : '');
@@ -192,6 +253,7 @@ export class StrategyPanel {
       <td><input type="text" placeholder="hh:mm" data-station="${esc(l.to)}" data-field="cutoff" value="${esc(this.cutoffs[l.to] || '')}"></td>
       <td class="margin" data-station="${esc(l.to)}"></td>
       <td>${Math.ceil(l.fuel.fluidMl / 50) * 50} ml · ${Math.ceil(l.fuel.carbsG / 5) * 5} g</td>
+      ${legHr ? `<td>${l.hr ? l.hr.avg : ''}</td>` : ''}
       ${this.plan.weather ? `<td>${wx(l.weather)}</td>` : ''}
     </tr>`).join('');
     $('stLegs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
@@ -214,10 +276,12 @@ export class StrategyPanel {
     const lab = MODE_LABELS[this.plan.options.lang] || MODE_LABELS.vi, en = this.plan.options.lang === 'en';
     const head = en ? ['#', 'Km', 'Gain', 'Avg', 'Time', 'Climb rate', 'How', 'Starts at']
       : ['#', 'Km', 'Leo', 'Dốc TB', 'Thời gian', 'Tốc độ leo', 'Cách đi', 'Bắt đầu'];
+    const hasHr = this.plan.climbs.some(c => c.hr);
+    if (hasHr) head.push(en ? 'HR avg / max' : 'HR TB / max');
     const rows = this.plan.climbs.map(c => `<tr>
       <td>${c.rank}</td><td>${c.startKm.toFixed(1)}–${c.endKm.toFixed(1)}</td><td>+${Math.round(c.gain)} m</td>
       <td>${Math.abs(c.avgGrade).toFixed(1)}%</td><td>${fmtDuration(c.sec)}</td><td>${Math.round(c.vam)} m/h</td>
-      <td><span class="gbar" style="background:${MODE_COLORS[c.mode]}"></span>${lab[c.mode]}</td><td>${c.arriveClock}</td></tr>`).join('');
+      <td><span class="gbar" style="background:${MODE_COLORS[c.mode]}"></span>${lab[c.mode]}</td><td>${c.arriveClock}</td>${hasHr ? `<td>${c.hr ? `${c.hr.avg} / ${c.hr.max}` : ''}</td>` : ''}</tr>`).join('');
     $('stClimbs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
   }
 
@@ -285,7 +349,8 @@ export class StrategyPanel {
   #drawChart() {
     if (!this.plan) return;
     const { ctx, W, H } = hiDpiContext($('stChart'));
-    const pad = { l: 46, r: 12, t: 30, b: 24 };
+    const ph = this.plan.physio, showHr = !!(ph && ph.hrAvg);
+    const pad = { l: 46, r: showHr ? 40 : 12, t: 30, b: 24 };
     const prof = this.analysis.profile, e = prof.eleSmooth, L = prof.total;
     const plan = this.plan;
     // display bins (~150 across the course): time-weighted pace, dominant mode
@@ -335,8 +400,29 @@ export class StrategyPanel {
       ctx.lineTo(x(d.endM), yPace(d.paceSec));
       ctx.stroke();
     });
+    // estimated heart rate (right axis), and the cap
+    if (showHr) {
+      const r = ph.runner, hrs = plan.bins.map(b => b.hr).filter(Boolean);
+      const hLo = Math.floor((Math.min(...hrs, ph.capBpm || 999) - 10) / 10) * 10, hHi = Math.ceil((Math.max(...hrs, ph.capBpm || 0) + 5) / 10) * 10;
+      const yHr = (v) => pad.t + (1 - (v - hLo) / Math.max(1, hHi - hLo)) * (H - pad.t - pad.b) * 0.78;
+      ctx.font = '11px system-ui'; ctx.fillStyle = '#ff7aa2'; ctx.textAlign = 'left';
+      for (let v = hLo; v <= hHi; v += 10) ctx.fillText(String(v), W - pad.r + 6, yHr(v) + 4);
+      if (ph.capBpm) {
+        ctx.strokeStyle = 'rgba(255,122,162,0.7)'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, yHr(ph.capBpm)); ctx.lineTo(W - pad.r, yHr(ph.capBpm)); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillText(`cap ${ph.capBpm}`, pad.l + 4, yHr(ph.capBpm) - 4);
+      }
+      ctx.strokeStyle = '#ff7aa2'; ctx.lineWidth = 1.5; ctx.beginPath();
+      disp.forEach((d, k) => {
+        const grp = plan.bins.filter(b => b.startM >= d.startM && b.endM <= d.endM + 1e-6);
+        const t = grp.reduce((a, b) => a + b.sec, 0), hr = grp.reduce((a, b) => a + (b.hr || r.hrRest) * b.sec, 0) / Math.max(1, t);
+        if (k) ctx.lineTo(x(d.startM), yHr(hr)); else ctx.moveTo(x(d.startM), yHr(hr));
+        ctx.lineTo(x(d.endM), yHr(hr));
+      });
+      ctx.stroke();
+    }
     ctx.fillStyle = '#8f9a92'; ctx.font = '10px system-ui'; ctx.textAlign = 'left';
-    ctx.fillText(this.plan.options.lang === 'en' ? 'planned pace (min/km)' : 'pace kế hoạch (phút/km)', pad.l + 4, H - pad.b - 4);
+    ctx.fillText(this.plan.options.lang === 'en' ? (showHr ? 'planned pace (min/km) · HR (bpm, pink)' : 'planned pace (min/km)') : showHr ? 'pace kế hoạch (phút/km) · HR (bpm, hồng)' : 'pace kế hoạch (phút/km)', pad.l + 4, H - pad.b - 4);
 
     // aid stations with planned clock
     ctx.font = 'bold 11px system-ui';
@@ -362,7 +448,7 @@ export class StrategyPanel {
     tip.hidden = false;
     tip.style.left = x(m) + 'px';
     tip.style.top = '40px';
-    tip.textContent = `km ${(m / 1000).toFixed(1)} · ${b.grade.toFixed(0)}% · ${lab[b.mode]} · ${fmtPace(b.paceSec)}/km · ${fmtClock(this.plan.options.startTime, el)} (${fmtDuration(el)})`;
+    tip.textContent = `km ${(m / 1000).toFixed(1)} · ${b.grade.toFixed(0)}% · ${lab[b.mode]} · ${fmtPace(b.paceSec)}/km${b.hr ? ` · ~${Math.round(b.hr)} bpm` : ''} · ${fmtClock(this.plan.options.startTime, el)} (${fmtDuration(el)})`;
   }
 
   // -------------------------------------------------------------- exports

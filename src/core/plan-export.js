@@ -60,7 +60,7 @@ export function planRecord(analysis, plan, extra = {}) {
       movingSec: r0(l.movingSec), moving: fmtDuration(l.movingSec), pace: fmtPace(l.paceSec),
       arriveSec: r0(l.arriveSec), arrive: fmtDuration(l.arriveSec), arriveClock: l.arriveClock,
       stopSec: r0(l.stopSec), leaveClock: l.stationType ? fmtClock(start, leaveSec) : null,
-      cutoff: cut[l.to] || null,
+      cutoff: cut[l.to] || null, hrAvg: l.hr ? l.hr.avg : null,
       carryFluidMl: Math.ceil(l.fuel.fluidMl / 50) * 50, carryCarbsG: Math.ceil(l.fuel.carbsG / 5) * 5,
       modeShare: Object.fromEntries(Object.entries(l.modeSec).map(([k, v]) => [k, r2(v / Math.max(1, l.movingSec))])),
       weather: l.weather ? { tempC: l.weather.tempC, apparentC: l.weather.apparentC, precipProb: l.weather.precipProb ?? null, precipMm: l.weather.precipMm ?? null, windKmh: l.weather.windKmh } : null,
@@ -94,6 +94,17 @@ export function planRecord(analysis, plan, extra = {}) {
       fuel: { carbsG: r0(s.fuel.carbsG), fluidMl: r0(s.fuel.fluidMl), sodiumMg: r0(s.fuel.sodiumMg) },
     },
     daylight: plan.daylight ? { date: o.date, utcOffset: plan.daylight.utcOffset, ...plan.daylight.clocks, dark: plan.daylight.dark.map(d => ({ fromKm: r2(d.fromKm), toKm: r2(d.toKm), from: d.fromClock, to: d.toClock })) } : null,
+    physiology: plan.physio ? (() => {
+      const ph = plan.physio, r = ph.runner;
+      return {
+        weightKg: r.weightKg, packKg: r.packKg, hrRest: r.hrRest, hrMax: r.hrMax, hrMaxSource: r.hrMaxSource,
+        vo2max: r.vo2max ? Math.round(r.vo2max * 10) / 10 : null, vo2Source: r.vo2Source,
+        predicted: ph.predictedSec ? fmtDuration(ph.predictedSec) : null, predictedSec: ph.predictedSec || null,
+        meanIntensity: ph.meanIntensity != null ? r2(ph.meanIntensity) : null, sustainable: ph.sustainable != null ? r2(ph.sustainable) : null,
+        hrAvg: ph.hrAvg || null, hrCap: ph.capBpm || null, hrCapOk: ph.capOk, kcal: ph.kcal ? r0(ph.kcal) : null,
+        zones: ph.zones ? ph.zones.map(z => ({ z: z.z, lo: z.lo, hi: z.hi, share: r2(z.share) })) : null,
+      };
+    })() : null,
     weather: o.weatherMeta ? { source: o.weatherMeta.kind, date: o.weatherMeta.date } : null,
     stations,
     climbs: plan.climbs.map(seg),

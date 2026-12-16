@@ -21,6 +21,7 @@ const T = {
     r3: (a, b, ml) => `Chặng dài nhất ${a}→${b}: mang ≥ ${ml} ml.`,
     r4: (g) => `Ăn ${g} g carb/giờ: đều đặn mỗi 20–30′, đừng đợi đói.`,
     r5: (a, b, f, t) => `Bật đèn đầu km ${a}–${b} (${f}–${t}).`,
+    r6: (c) => `Lên dốc: giữ HR ≤ ${c} bpm, vượt thì đi chậm lại.`,
     gelNote: (g) => `gel = ${g} g carb`,
     hint: 'Cắt theo viền ngoài · gấp đôi theo đường nét đứt ở giữa · bỏ vào túi zip chống nước',
     total: 'Tổng',
@@ -34,6 +35,7 @@ const T = {
     r3: (a, b, ml) => `Longest leg ${a}→${b}: carry ≥ ${ml} ml.`,
     r4: (g) => `Eat ${g} g carbs/h: every 20–30′, don't wait for hunger.`,
     r5: (a, b, f, t) => `Headlamp on km ${a}–${b} (${f}–${t}).`,
+    r6: (c) => `Climbs: keep HR ≤ ${c} bpm; above it, slow down.`,
     gelNote: (g) => `gel = ${g} g carbs`,
     hint: 'Cut along the outer line · fold on the dashed middle line · keep it in a zip bag',
     total: 'Total',
@@ -140,6 +142,7 @@ function back(rec, plan, L, gelCarbs, size) {
   const dk = rec.daylight && rec.daylight.dark.length ? rec.daylight.dark : [];
   const reminders = [
     ...dk.map(d => L.r5(d.fromKm.toFixed(1), d.toKm.toFixed(1), d.from, d.to)),
+    rec.physiology && rec.physiology.hrCap && rec.physiology.hrCapOk ? L.r6(rec.physiology.hrCap) : null,
     rec.stations.length > 1 ? L.r1(shortName(first.name), first.arriveClock) : null,
     hardest ? L.r2(`${hardest.startKm.toFixed(0)}–${hardest.endKm.toFixed(0)}`, hardest.time) : null,
     longest && rec.stations.length > 1 ? L.r3(shortName(longest.from), shortName(longest.name), longest.carryFluidMl) : null,

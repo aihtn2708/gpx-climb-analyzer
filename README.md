@@ -86,6 +86,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `projectFromCheckpoint`, `parseDuration`, `fmtPace`, `fmtClock` |
 | `daylight.js` | Sunrise / sunset / civil twilight (NOAA equations) and the dark parts of a plan | `sunTimes`, `darkSections`, `guessUtcOffset` |
+| `physiology.js` | Runner profile → %VO2 reserve and estimated HR per section, zones, energy, fitness-based finish, HR cap | `resolveRunner`, `physiologyForPlan`, `sustainableIntensity`, `danielsVdot` |
 | `weather.js` | Weather at each station's planned time from Open-Meteo (forecast, recorded or last year) | `fetchLegWeather`, `weatherSource`, `weatherSummary` |
 | `plan-export.js` | Race plan → JSON, CSV, Markdown, watch GPX, printable HTML/PDF (see [Exporting the plan](#exporting-the-plan)) | `planRecord`, `exportPlan`, `toGPX`, `toHTML` |
 | `race-card.js` | Printable pocket race card from a plan record; imports nothing | `toRaceCardHTML`, `profileSVG`, `CARD_SIZES` |
@@ -315,6 +316,31 @@ What COROS does that a static page cannot: live guidance on the watch, and a pos
 CLI flags for these: `--climb -1|0|1`, `--fatigue -5`, `--lock "CP C2=1:10"` (repeatable, `finish=` for the last leg), `--date 2027-01-24`, `--utc 7`, `--checkin "CP C2=08:40"`.
 
 
+#### Heart rate and runner physiology
+
+Without a runner profile the plan is built from the course alone: it tells you *how* to split a target, not whether the target suits you. With a profile, **Thể trạng VĐV / Runner profile** (all fields optional, saved in your browser), the same plan also shows how hard each section is for you.
+
+| Input | Used for | If empty |
+|---|---|---|
+| Weight, pack | Energy (kcal); the pack raises the cost of every metre by (body + pack) / body | no energy figures |
+| Age, resting HR, max HR | HR = HRrest + %VO2R · (HRmax − HRrest) | HRmax = 208 − 0.7 · age (Tanaka 2001) |
+| VO2max *or* a recent race | Intensity of each section; fitness-based finish | race → Daniels VDOT; else 15.3 · HRmax / HRrest (Uth 2004), rough |
+
+How it works, per 100 m section of the plan:
+
+1. **Oxygen cost.** VO2 = 3.5 + C · v · load · econ / 20.1 (ml/kg/min). C is the Minetti cost for the grade with two trail corrections: a floor on descents (braking on technical ground costs more than the smooth-downhill curve) and a terrain factor (smooth 1.00, mixed 1.08, technical 1.15). econ adds 6% over the first 2 h, because running economy gets worse as you run: well-trained marathoners lost 5.8% in economy after 120 min (Zanini et al. 2025).
+2. **Intensity.** It is expressed as a fraction of VO2 reserve. %HRR tracks %VO2R closely in incremental tests (Swain & Leutholtz 1997), so the plan converts it to heart rate. In long steady exercise %HRR rises faster than %VO2R (Wynne et al.), so the model adds up to +5% HRR of **cardiac drift** over the first 2 h.
+3. **What you can hold.** Mean race HR falls with race length: 164, 150, 138 and 119 bpm for trail races of 2.5, 6.3, 11.6 and 25 h (Front. Physiol. 2020 study of 25–160 km trail races). Expressed as %HRR, these give `sustainableIntensity(t)`.
+4. **Fitness-based finish.** The planner searches for the target T at which the plan's average intensity equals what runners hold for a race of length T. Example on Prenn with a 1:50 half-marathon (VDOT 40): about **9:08**; a 1:30 half gives about 6:45 and a 2:20 half about 13:45.
+5. **HR cap (optional).** Choose *Tự động* (what you can hold for the target + 8% HRR, about the top of Z3) or a number. Any section whose estimated HR would go over the cap is given the time it takes *at* the cap. The time lost is made up on the remaining sections so the finish stays on target. If the cap can't be held at that target, the plan says so, ignores the cap, and points to the fitness estimate.
+
+Outputs: estimated HR line on the pace chart (pink, right axis, dashed cap), HR per leg and per climb, time in Karvonen zones Z1–Z5, average HR, kcal and how much of it your carbs cover, advice lines, the cap on the pocket card, and a `physiology` block in the JSON export. CLI: `--weight 62 --age 35 --hrrest 52 --recent 21.1=1:50 --hrcap auto`.
+
+What it means for pacing: the base plan already spreads **equal effort** over the course (time follows the energy cost of each grade), so its HR line is fairly flat. It creeps up with drift and dips on runnable descents. The cap matters most later in the race, with the *strong climber* runner type, or with an ambitious target. On race day HR is a brake for the first half. Late in an ultra, fatigue can keep HR unusually low, so trust perceived effort more.
+
+Limits: these are population equations, not a lab test. HRmax by age has an error of about ±10 bpm, so a measured HRmax is worth much more than any other field. Heat, altitude, sleep and caffeine all shift HR; the plan does not model them.
+
+
 #### References
 
 1. CT Yeh — *Ultramarathon Time Management: Calculating Cutoff Times and Aid Station Stops* — https://ctyeh.com/articles/5216?lang=en
@@ -334,6 +360,11 @@ CLI flags for these: `--climb -1|0|1`, `--fatigue -5`, `--lock "CP C2=1:10"` (re
 15. COROS — *The Algorisme: Pace Strategy* (Kilian Jornet) — https://coros.com/stories/more-than-splits/c/kilian-jornet-pace-strategy
 16. NOAA Global Monitoring Laboratory — *Solar calculation details* — https://gml.noaa.gov/grad/solcalc/calcdetails.html
 17. Open-Meteo — Weather forecast API and Historical weather API — https://open-meteo.com/en/docs · https://open-meteo.com/en/docs/historical-weather-api
+18. Swain DP, Leutholtz BC (1997) *Heart rate reserve is equivalent to %VO2 reserve, not to %VO2max*, Med Sci Sports Exerc 29(3):410–4
+19. Wynne JL, Swain DP et al. *Heart Rate Reserve and VO2 Reserve Are Not Interchangeable During Prolonged Exercise*, J Clin Exerc Physiol — https://jcep.kglmeridian.com/downloadpdf/view/journals/ceph/12/3/article-p65.pdf
+20. *Cardiac alterations after trail races of 25, 50, 80 and 160 km* (race HR by distance), Front Physiol 2020 — https://pmc.ncbi.nlm.nih.gov/articles/PMC7531437/
+21. Zanini M, Folland JP, Blagrove RC (2025) *The effect of 90 and 120 min of running on the determinants of endurance performance*, Scand J Med Sci Sports — https://pubmed.ncbi.nlm.nih.gov/40375575/
+22. Daniels J, Gilbert J (1979) *Oxygen Power* (VDOT); Tanaka H et al. (2001) *Age-predicted maximal heart rate revisited*, JACC; Uth N et al. (2004) *Estimation of VO2max from the ratio between HRmax and HRrest*, Eur J Appl Physiol
 
 ### Data model
 
@@ -380,6 +411,7 @@ src/
     analyze.js             top-level analyze() + DEFAULT_OPTIONS
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
     daylight.js            sun times, headlamp sections
+    physiology.js          runner profile → intensity, HR, zones, energy, fitness estimate
     weather.js             Open-Meteo weather per station
     plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report
     race-card.js           pocket race card (A6 / A7 / A4 cut & fold) with SVG course profile

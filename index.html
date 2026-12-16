@@ -154,6 +154,27 @@
             <select id="stLang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
           </label>
         </form>
+        <details class="runner" id="rnBox">
+          <summary>Thể trạng VĐV · Runner profile <span class="hint">(không bắt buộc: nhịp tim, thể lực, năng lượng; lưu trên trình duyệt này)</span></summary>
+          <form class="strategy-form" id="rnForm" onsubmit="return false">
+            <label>Cân nặng (kg)<input type="number" id="rnWeight" min="30" max="150" step="0.5" placeholder="62"></label>
+            <label>Balo + nước (kg)<input type="number" id="rnPack" min="0" max="15" step="0.5" value="2.5"></label>
+            <label>Tuổi<input type="number" id="rnAge" min="10" max="90" step="1" placeholder="35"></label>
+            <label>HR nghỉ (bpm)<input type="number" id="rnHrRest" min="30" max="110" step="1" placeholder="52"></label>
+            <label>HR max (bpm)<input type="number" id="rnHrMax" min="120" max="230" step="1" placeholder="trống = theo tuổi"></label>
+            <label>VO2max<input type="number" id="rnVo2" min="20" max="90" step="0.5" placeholder="từ đồng hồ"></label>
+            <label>Thành tích gần đây<input type="text" id="rnRecent" placeholder="21.1 1:50 · 10k 48:00 · M 3:55" autocomplete="off"></label>
+            <label>Giới hạn HR trên dốc
+              <select id="rnCap">
+                <option value="">Không</option>
+                <option value="auto">Tự động (theo cự ly)</option>
+                <option value="custom">Tự nhập…</option>
+              </select>
+            </label>
+            <label id="rnCapValWrap" hidden>HR tối đa (bpm)<input type="number" id="rnCapVal" min="100" max="220" step="1" placeholder="150"></label>
+          </form>
+          <div id="rnInfo" class="hint"></div>
+        </details>
         <div class="summary st-summary" id="stSummary"></div>
         <div class="profile-wrap">
           <canvas id="stChart"></canvas>

@@ -12,6 +12,7 @@ digraph modules {
     strategy [label="strategy.js", fillcolor="#fce7f3", color="#db2777"];
     export   [label="plan-export.js", fillcolor="#fce7f3", color="#db2777"];
     card     [label="race-card.js", fillcolor="#fce7f3", color="#db2777"];
+    physio   [label="physiology.js", fillcolor="#fce7f3", color="#db2777"];
     daylight [label="daylight.js", fillcolor="#fce7f3", color="#db2777"];
     weather  [label="weather.js", fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
     dem      [label="dem.js",      fillcolor="#dbeafe", color="#2563eb", style="rounded,filled,dashed"];
@@ -26,10 +27,10 @@ digraph modules {
   users -> index;
   index -> analyze [lhead=cluster_core, label=" re-exports all"];
   analyze -> profile; analyze -> segments; analyze -> waypoints;
-  strategy -> profile; strategy -> daylight; strategy -> weather [style=dashed, arrowhead=none, label=" data"]; dem -> profile; export -> strategy; card -> export;
+  strategy -> profile; strategy -> daylight; strategy -> physio; strategy -> weather [style=dashed, arrowhead=none, label=" data"]; dem -> profile; export -> strategy; card -> export;
   segments -> stats; profile -> geo; waypoints -> geo;
   {rank=same; export; card}
-  {rank=same; daylight; weather}
+  {rank=same; daylight; weather; physio}
   {rank=same; analyze; strategy; dem}
   {rank=same; profile; segments; waypoints}
   {rank=same; stats; geo; gpx; grades}

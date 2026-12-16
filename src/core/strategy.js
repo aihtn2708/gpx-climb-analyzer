@@ -16,6 +16,9 @@
 import { indexAtKm } from './profile.js';
 import { sunTimes, guessUtcOffset, darkSections, fmtMinutes } from './daylight.js';
 import { weatherSummary } from './weather.js';
+import {
+  resolveRunner, physiologyForPlan, autoCap, vo2At, speedForVo2, intensityForHr, sustainableIntensity, REST_VO2,
+} from './physiology.js';
 
 // ------------------------------------------------------------------ options
 export const TECHNICALITY = Object.freeze({
@@ -40,6 +43,9 @@ export const STRATEGY_DEFAULTS = Object.freeze({
   weather: null,          // [{key, tempC, apparentC, precipProb, precipMm, windKmh}] from fetchLegWeather()
   weatherMeta: null,      // {kind: 'forecast'|'recorded'|'last-year', date}
   timeLimitSec: null,     // race time limit, for the finish margin
+  runner: null,           // { weightKg, packKg, age, hrRest, hrMax, vo2max, recent: {km, sec} } — see physiology.js
+  hrCap: null,            // null | 'auto' | bpm: slow any section whose estimated HR would pass the cap; the rest rebalances
+  predict: true,          // with a runner VO2max: also estimate the finish time your fitness supports
   technicality: 'mixed',
   binM: 100,
   carbsPerHour: 60,       // g
@@ -249,10 +255,43 @@ export function planRace(analysis, options = {}) {
   } else throw new Error('Give targetSec or flatPaceSec');
   const legScale = legW.map((w, k) => (locked[k] && w > 0 ? locked[k] / (w * flatPace) : 1));
 
+  // 3b. heart-rate cap: sections that would push HR above the cap get the time they take AT the cap;
+  //     the remaining (unlocked, uncapped) sections share what is left of the target
+  const runner = resolveRunner(o.runner);
+  let capBpm = null, capOk = null;
+  if (o.hrCap && runner && runner.hasHR && runner.hasFitness && o.targetSec) {
+    capBpm = o.hrCap === 'auto' ? autoCap(runner, o.targetSec / 60) : Math.round(+o.hrCap);
+    const cap = new Map();
+    let fp = flatPace;
+    capOk = true;
+    for (let it = 0; it < 10; it++) {
+      let t = 0, changed = false;
+      bins.forEach((bn, j) => {
+        const len = bn.endM - bn.startM;
+        const sec = cap.has(j) ? cap.get(j) : bn.weight * fp * legScale[bn.leg];
+        if (!locked[bn.leg] && !cap.has(j)) {
+          const tm = (t + sec / 2) / 60;
+          const vo2cap = REST_VO2 + intensityForHr(capBpm, tm, runner) * (runner.vo2max - REST_VO2);
+          if (vo2At(bn.grade, len / sec, runner.load, o.technicality, tm) > vo2cap + 1e-6) {
+            cap.set(j, len / speedForVo2(bn.grade, vo2cap, runner.load, o.technicality, tm)); changed = true;
+          }
+        }
+        t += cap.has(j) ? cap.get(j) : sec;
+      });
+      if (!changed) break;
+      let capSec = 0, capW = 0;
+      cap.forEach((sec, j) => { capSec += sec; capW += bins[j].weight; });
+      const rem = o.targetSec - stopsSec - lockedSec - capSec, remW = totalWeight - lockedW - capW;
+      if (rem <= 0 || remW <= 1e-9) { capOk = false; break; }
+      fp = rem / remW;
+    }
+    if (capOk) { flatPace = fp; cap.forEach((sec, j) => { bins[j].capSec = sec; }); }
+  }
+
   // 4. cumulative moving time at each bin boundary → time at any distance
   const cumT = [0];
   for (const bn of bins) {
-    bn.sec = bn.weight * flatPace * legScale[bn.leg];
+    bn.sec = bn.capSec ?? bn.weight * flatPace * legScale[bn.leg];
     bn.paceSec = bn.sec / ((bn.endM - bn.startM) / 1000);
     bn.mode = modeFor(bn.grade, 1000 / bn.paceSec);
     cumT.push(cumT[cumT.length - 1] + bn.sec);
@@ -377,14 +416,41 @@ export function planRace(analysis, options = {}) {
     plan.daylight = { utcOffset, sun, dark: darkSections(plan, sun),
       clocks: Object.fromEntries(Object.entries(sun).map(([k, v]) => [k, fmtMinutes(v)])) };
   }
+  // physiology: intensity and HR of every section, zones, energy; and the finish your fitness supports
+  if (runner) {
+    plan.physio = physiologyForPlan(plan, runner);
+    plan.physio.capBpm = capBpm; plan.physio.capOk = capOk;
+    plan.physio.cappedKm = bins.filter(b => b.capSec).reduce((t, b) => t + (b.endM - b.startM) / 1000, 0);
+    if (runner.hasFitness && o.predict && !o._inner) plan.physio.predictedSec = predictFinish(analysis, o);
+  }
   // weather per station (fetched separately by fetchLegWeather and passed in as options.weather)
   if (Array.isArray(o.weather) && o.weather.length) {
     const byKey = Object.fromEntries(o.weather.map(w => [w.key, w]));
     legs.forEach(l => { l.weather = byKey[l.key] || null; });
     plan.weather = { points: o.weather, summary: weatherSummary(o.weather) };
   }
-  plan.advice = adviseRace(analysis, plan);
+  if (!o._inner) plan.advice = adviseRace(analysis, plan);
   return plan;
+}
+
+/**
+ * Finish time your fitness supports: the target T at which the plan's average intensity equals what
+ * runners hold for a race of length T (physiology.sustainableIntensity). Same course model, no locks / cap.
+ */
+export function predictFinish(analysis, options) {
+  const base = { ...options, targetSec: null, flatPaceSec: null, legTimes: {}, hrCap: null, weather: null, date: null, _inner: true };
+  const gap = (T) => {
+    const p = planRace(analysis, { ...base, targetSec: T });
+    return p.physio.meanIntensity - sustainableIntensity(T / 60);
+  };
+  let lo = 1800, hi = 96 * 3600;
+  try { if (gap(lo) < 0) return lo; if (gap(hi) > 0) return null; } catch { return null; }
+  for (let k = 0; k < 18; k++) {
+    const mid = Math.sqrt(lo * hi);
+    let g; try { g = gap(mid); } catch { lo = mid; continue; }
+    if (g > 0) lo = mid; else hi = mid;
+  }
+  return Math.round(Math.sqrt(lo * hi));
 }
 
 // ------------------------------------------------------------- race day
@@ -453,6 +519,17 @@ const T = {
     cold: (p) => `Lạnh nhất khoảng ${p.temp}°C tại ${p.at} (${p.clock}): mặc lớp giữ ấm khi xuất phát, cởi dần khi nóng người.`,
     rain: (p) => `Khả năng mưa ${p.prob}% tại ${p.at} (${p.clock}): mang áo mưa, đường mòn sẽ trơn hơn ở các đoạn xuống dốc.`,
     weatherSrc: (p) => p.kind === 'forecast' ? 'Thời tiết: dự báo Open-Meteo.' : p.kind === 'recorded' ? 'Thời tiết: số liệu đã ghi nhận ngày ' + p.date + '.' : 'Thời tiết: cùng ngày năm trước (' + p.date + '), chỉ để tham khảo.',
+    fitness: (p) => `Theo thể lực (VO2max ~${p.vo2} ml/kg/phút, ${p.src}): mục tiêu ${p.target} cần cường độ trung bình ~${p.need}% dự trữ nhịp tim, trong khi người chạy ${p.target} thường giữ được ~${p.hold}%. Ước tính thời gian phù hợp thể lực: ${p.pred}${p.verdict}.`,
+    fitHard: ' → mục tiêu hiện tại khá tham vọng',
+    fitEasy: ' → bạn có thể đặt mục tiêu nhanh hơn',
+    fitOk: ' → mục tiêu sát với thể lực',
+    src: { given: 'bạn nhập', race: 'từ thành tích gần đây', hr: 'ước từ HR max/HR nghỉ, kém chính xác' },
+    hrCap: (p) => `Giới hạn nhịp tim ${p.cap} bpm (${p.zone}): ${p.km} km có HR dự kiến vượt mức này đã được làm chậm lại (chủ yếu các dốc) và bù lại ở đoạn dễ. Trên dốc, khi HR chạm ${p.cap}: đi bộ chậm lại, bước ngắn.`,
+    hrCapNone: (p) => `Giới hạn nhịp tim ${p.cap} bpm (${p.zone}): kế hoạch không có đoạn nào vượt mức này.`,
+    hrCapOver: (p) => `Không thể giữ HR ≤ ${p.cap} bpm mà vẫn về đích ${p.target}: kế hoạch đang bỏ qua giới hạn. Hãy nới giới hạn hoặc đặt mục tiêu chậm hơn (thể lực ước tính ${p.pred}).`,
+    hrPlan: (p) => `Nhịp tim dự kiến trung bình ~${p.avg} bpm; Z1–2: ${p.easy}%, Z3: ${p.z3}%, Z4–5: ${p.hard}% thời gian. Dốc nặng nhất (#${p.rank}, km ${p.km}) ~${p.climbAvg} bpm, cao nhất ~${p.climbMax}.`,
+    hrDrift: () => `HR tăng dần dù giữ nguyên tốc độ (cardiac drift, nhất là khi nóng hoặc thiếu nước), còn ở cuối cuộc đua mệt có thể làm HR thấp bất thường. Dùng HR để kìm sức ở nửa đầu, nửa sau dựa nhiều hơn vào cảm giác (RPE).`,
+    energy: (p) => `Năng lượng: khoảng ${p.kcal} kcal cả cuộc đua (~${p.perH} kcal/giờ, gồm balo ${p.pack} kg). ${p.carbs} g carb/giờ chỉ bù ~${p.share}%; phần còn lại lấy từ mỡ và glycogen dự trữ, nên đừng bỏ bữa nào.`,
     long: () => `Với cự ly trên 50 km, kế hoạch kém chính xác hơn: coi mỗi trạm là một mốc kiểm tra và dùng mục "Ngày đua" để tính lại giờ dự kiến từ thời gian thực tế.`,
     even: () => `Giữ nỗ lực đều thay vì tốc độ đều: chậm trên dốc, không tăng tốc đột ngột. Ở UTMB, phân phối tốc độ đều đi kèm thời gian về đích tốt hơn.`,
     downhill: () => `Kỹ năng xuống dốc quyết định thành tích: người về đích nhanh hơn chạy xuống dốc nhanh hơn một cách tương đối, còn lên dốc thì chậm hơn. Hãy tập xuống dốc trên địa hình giống đường đua.`,
@@ -481,6 +558,17 @@ const T = {
     cold: (p) => `Coldest around ${p.temp}°C at ${p.at} (${p.clock}): start with a warm layer and shed it as you warm up.`,
     rain: (p) => `${p.prob}% chance of rain at ${p.at} (${p.clock}): carry a jacket; descents will be slippery.`,
     weatherSrc: (p) => p.kind === 'forecast' ? 'Weather: Open-Meteo forecast.' : p.kind === 'recorded' ? 'Weather: recorded on ' + p.date + '.' : 'Weather: same date last year (' + p.date + '), as a guide only.',
+    fitness: (p) => `From your fitness (VO2max ~${p.vo2} ml/kg/min, ${p.src}): a ${p.target} finish needs an average ~${p.need}% of heart-rate reserve, while runners racing ${p.target} typically hold ~${p.hold}%. Finish time your fitness supports: ${p.pred}${p.verdict}.`,
+    fitHard: ' → the target is ambitious',
+    fitEasy: ' → you could aim faster',
+    fitOk: ' → the target matches your fitness',
+    src: { given: 'your input', race: 'from your recent race', hr: 'estimated from max/resting HR, rough' },
+    hrCap: (p) => `Heart-rate cap ${p.cap} bpm (${p.zone}): ${p.km} km where the estimated HR would pass it are slowed (mostly climbs) and the time is made up on easier ground. On climbs, when HR reaches ${p.cap}: hike slower, shorter steps.`,
+    hrCapNone: (p) => `Heart-rate cap ${p.cap} bpm (${p.zone}): no part of the plan goes above it.`,
+    hrCapOver: (p) => `You can't stay at or under ${p.cap} bpm and still finish in ${p.target}, so the plan ignores the cap. Raise the cap or set a slower target (your fitness suggests ${p.pred}).`,
+    hrPlan: (p) => `Estimated average HR ~${p.avg} bpm; Z1–2: ${p.easy}%, Z3: ${p.z3}%, Z4–5: ${p.hard}% of the time. Hardest climb (#${p.rank}, km ${p.km}) ~${p.climbAvg} bpm, peak ~${p.climbMax}.`,
+    hrDrift: () => `HR creeps up at the same pace (cardiac drift, worse in heat or when dehydrated), and late in an ultra fatigue can hold HR unusually low. Use HR to hold back in the first half; later rely more on perceived effort.`,
+    energy: (p) => `Energy: about ${p.kcal} kcal for the race (~${p.perH} kcal/h, including a ${p.pack} kg pack). ${p.carbs} g carbs/h covers only ~${p.share}%; the rest comes from fat and stored glycogen, so don't skip feeds.`,
     long: () => `Beyond 50 km plans get less precise: treat each aid station as a checkpoint and use "Race day" to re-project your ETAs from your actual times.`,
     even: () => `Keep effort even rather than pace: slow down on climbs and avoid surges. At UTMB, even pacing goes with faster finishing times.`,
     downhill: () => `Descending skill matters: faster finishers run downhill relatively faster and uphill relatively slower. Practise descents on race-like terrain.`,
@@ -585,6 +673,31 @@ export function adviseRace(analysis, plan) {
     if (ws.coldest && ws.coldest.tempC <= 10) add('logistics', 3, L.cold({ temp: Math.round(ws.coldest.tempC), at: ws.coldest.name, clock: clockOf(ws.coldest) }));
     if (ws.wettest && ws.wettest.precipProb >= 40) add('logistics', 2, L.rain({ prob: Math.round(ws.wettest.precipProb), at: ws.wettest.name, clock: clockOf(ws.wettest) }));
     if (o.weatherMeta) add('course', 5, L.weatherSrc(o.weatherMeta));
+  }
+  const ph = plan.physio;
+  if (ph) {
+    const r = ph.runner, target = fmtDuration(s.finishSec);
+    if (r.hasFitness && ph.meanIntensity) {
+      const pred = ph.predictedSec ? fmtDuration(ph.predictedSec) : '?';
+      const d = ph.predictedSec ? (s.finishSec - ph.predictedSec) / ph.predictedSec : 0;
+      add('feasibility', 1, L.fitness({
+        vo2: Math.round(r.vo2max), src: L.src[r.vo2Source], target, need: Math.round(ph.meanIntensity * 100), hold: Math.round(ph.sustainable * 100),
+        pred, verdict: !ph.predictedSec ? '' : d < -0.05 ? L.fitHard : d > 0.08 ? L.fitEasy : L.fitOk,
+      }));
+    }
+    if (ph.capBpm) {
+      const zn = ph.zones ? ph.zones.find(z => ph.capBpm <= z.hi) : null, zone = zn ? 'Z' + zn.z : '';
+      if (ph.capOk === false) add('feasibility', 1, L.hrCapOver({ cap: ph.capBpm, target, pred: ph.predictedSec ? fmtDuration(ph.predictedSec) : '?' }));
+      else if (ph.cappedKm > 0.05) add('pacing', 1, L.hrCap({ cap: ph.capBpm, zone, km: f1(ph.cappedKm) }));
+      else add('pacing', 3, L.hrCapNone({ cap: ph.capBpm, zone }));
+    }
+    if (ph.zones) {
+      const sh = (a, b) => Math.round(ph.zones.slice(a, b).reduce((t, z) => t + z.share, 0) * 100);
+      const hard = plan.climbs.filter(c => c.hr).sort((a, b) => b.gain * b.gain / b.lengthKm - a.gain * a.gain / a.lengthKm)[0];
+      if (hard) add('pacing', 2, L.hrPlan({ avg: ph.hrAvg, easy: sh(0, 2), z3: sh(2, 3), hard: sh(3, 5), rank: hard.rank, km: `${f1(hard.startKm)}–${f1(hard.endKm)}`, climbAvg: hard.hr.avg, climbMax: hard.hr.max }));
+      add('pacing', 4, L.hrDrift());
+    }
+    if (ph.kcal) add('nutrition', 3, L.energy({ kcal: f0(ph.kcal), perH: f0(ph.kcalPerHour), pack: r.packKg, carbs: o.carbsPerHour, share: Math.round(ph.carbKcalShare * 100) }));
   }
   if (prof.total > 50000) add('pacing', 4, L.long());
   if (plan.descents.length) add('training', 4, L.downhill());

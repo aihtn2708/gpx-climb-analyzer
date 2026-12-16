@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i > -1 ? args[i + 1] : def; };
 const file = args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--'))) || 'samples/55km-prenn-trail-summit-2026.gpx';
 const target = opt('target');
-if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--climb -1|0|1] [--date YYYY-MM-DD] [--utc 7] [--lock "CP C2=1:10"] [--checkin "CP C2=08:40"] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
+if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--climb -1|0|1] [--date YYYY-MM-DD] [--utc 7] [--lock "CP C2=1:10"] [--checkin "CP C2=08:40"] [--weight 62 --pack 2.5 --age 35 --hrrest 52 --hrmax 186 --vo2max 50 --recent 21.1=1:50 --hrcap auto|150] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
 
 const gpx = parseGPX(fs.readFileSync(file, 'utf8'));
 const r = analyze(gpx);
@@ -17,6 +17,12 @@ const p = planRace(r, {
   targetSec: parseDuration(target), startTime: opt('start', '05:00'), stopProfile: opt('stops', 'typical'),
   stopSec: opt('stop') != null ? +opt('stop') * 60 : null, timeLimitSec: opt('limit') ? parseDuration(opt('limit')) : null,
   fatigue: +opt('fatigue', 10) / 100, technicality: opt('tech', 'mixed'), lang: opt('lang', 'en'),
+  runner: (opt('weight') || opt('vo2max') || opt('recent') || opt('hrrest') || opt('age')) ? {
+    weightKg: +opt('weight', 0) || null, packKg: +opt('pack', 2.5), age: +opt('age', 0) || null,
+    hrRest: +opt('hrrest', 0) || null, hrMax: +opt('hrmax', 0) || null, vo2max: +opt('vo2max', 0) || null,
+    recent: opt('recent') ? (([km, t]) => ({ km: /^hm$/i.test(km) ? 21.0975 : /^m$/i.test(km) ? 42.195 : +km, sec: parseDuration(t) }))(opt('recent').split('=')) : null,
+  } : null,
+  hrCap: opt('hrcap') ? (opt('hrcap') === 'auto' ? 'auto' : +opt('hrcap')) : null,
   climbEffort: +opt('climb', 0), date: opt('date', null), utcOffset: opt('utc') != null ? +opt('utc') : null,
   legTimes: Object.fromEntries(args.flatMap((a, i) => (a === '--lock' ? [args[i + 1]] : [])).map(v => v.split('='))
     .map(([k, t]) => [/^(finish|đích)$/i.test(k.trim()) ? FINISH_KEY : k.trim(), parseDuration(t)])),
@@ -57,6 +63,11 @@ if (format) {
   process.exit(0);
 }
 console.log(`${r.name}: SUB ${fmtDuration(s.finishSec)} → finish ${s.finishClock} · stops ${fmtDuration(s.stopsSec)} (${(s.stopShare * 100).toFixed(1)}%) · flat-equivalent ${fmtPace(s.flatPaceSec)}/km · avg ${fmtPace(s.avgPaceSec)}/km · ${s.kmEffort.toFixed(1)} km-effort`);
+if (p.physio) {
+  const ph = p.physio, r = ph.runner;
+  console.log(`Runner: ${[r.vo2max && `VO2max ${r.vo2max.toFixed(1)} (${r.vo2Source})`, r.hrMax && `HRmax ${r.hrMax}`, ph.predictedSec && `fitness estimate ${fmtDuration(ph.predictedSec)}`,
+    ph.hrAvg && `avg HR ~${ph.hrAvg}`, ph.capBpm && `cap ${ph.capBpm}${ph.capOk === false ? ' (not reachable, ignored)' : ''}`, ph.kcal && `${Math.round(ph.kcal)} kcal`].filter(Boolean).join(' · ')}`);
+}
 console.log('\nAid stations');
 console.table(p.legs.map(l => ({ to: l.to, type: l.stationType || '', stop: l.stopSec ? (l.stopSec / 60).toFixed(1) : '', km: l.endKm.toFixed(1), 'D+': Math.round(l.up), 'D-': Math.round(l.down), moving: fmtDuration(l.movingSec), pace: fmtPace(l.paceSec), arrive: l.arriveClock, 'carry ml': Math.ceil(l.fuel.fluidMl / 50) * 50 })));
 console.log('Climbs');
