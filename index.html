@@ -94,8 +94,18 @@
         <div class="panel-head">
           <h2>Chiến thuật SUB · Race strategy</h2>
           <div class="row">
-            <button class="btn small" id="stCsvBtn" type="button">Xuất CSV</button>
-            <button class="btn small" id="stPrintBtn" type="button">In pace band</button>
+            <label class="inline">Xuất kế hoạch
+              <select id="stExportFmt">
+                <option value="pdf">PDF (báo cáo in được)</option>
+                <option value="gpx">GPX cho đồng hồ (giờ dự kiến ở mỗi trạm)</option>
+                <option value="md">Markdown</option>
+                <option value="json">JSON</option>
+                <option value="csv">CSV</option>
+                <option value="html">HTML</option>
+                <option value="band">Pace band (in)</option>
+              </select>
+            </label>
+            <button class="btn small primary" id="stExportBtn" type="button">Xuất</button>
           </div>
         </div>
         <form class="strategy-form" id="stForm" onsubmit="return false">

@@ -57,7 +57,7 @@ store.on('segs', (segs, { analysis }) => {
   table.render(segs, null);
   chart.setData(analysis, segs);
   map.setData(analysis, segs);
-  strategy.setAnalysis(analysis);
+  strategy.setAnalysis(analysis, store.get().gpx && store.get().gpx.points);
   $('segSelect').innerHTML =
     segs.map((s, i) => `<option value="${i}">${esc(segmentLine(s))}</option>`).join('') +
     '<option value="custom">Đoạn tự chọn…</option>';

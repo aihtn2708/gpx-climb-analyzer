@@ -2,6 +2,7 @@
 import {
   planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, STATION_TYPES,
 } from '../core/strategy.js';
+import { planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toHTML } from '../core/plan-export.js';
 import { $, esc, status, downloadBlob, fileStem, hiDpiContext } from './dom.js';
 
 const MODE_COLORS = { run: '#2fbf3a', mixed: '#ffd21a', hike: '#ff2a2a', down: '#3a9bff', steepDown: '#8b5cf6' };
@@ -36,8 +37,7 @@ export class StrategyPanel {
     this.analysis = null;
     this.plan = null;
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
-    $('stCsvBtn').addEventListener('click', () => this.downloadCsv());
-    $('stPrintBtn').addEventListener('click', () => this.printBand());
+    $('stExportBtn').addEventListener('click', () => this.exportAs($('stExportFmt').value));
     $('stLegs').addEventListener('input', (e) => {
       const st = e.target.dataset.station;
       if (!st) return;
@@ -53,8 +53,9 @@ export class StrategyPanel {
   }
 
   /** New course loaded / re-analysed. Suggest a round target if the field is empty. */
-  setAnalysis(analysis) {
+  setAnalysis(analysis, points = null) {
     this.analysis = analysis;
+    this.points = points;   // original GPX points, for an exact GPX export
     if (!analysis.hasElevation) { $('strategyPanel').hidden = true; return; }
     $('strategyPanel').hidden = false;
     if (!$('stTarget').value) {
@@ -295,21 +296,39 @@ export class StrategyPanel {
   }
 
   // -------------------------------------------------------------- exports
-  downloadCsv() {
+  /** Plain snapshot of the current plan (what every export renders). */
+  record() {
+    return planRecord(this.analysis, this.plan, { cutoffs: this.cutoffs });
+  }
+
+  /** Chart as a PNG on the app's dark background (the canvas itself is transparent). */
+  #chartPng() {
+    const src = $('stChart'), c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#161a17'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(src, 0, 0);
+    return c.toDataURL('image/png');
+  }
+
+  /** Export the plan: pdf | gpx | md | json | csv | html | band. */
+  exportAs(fmt) {
     if (!this.plan) return;
-    const p = this.plan, o = p.options;
-    const lines = [
-      ['section', 'name', 'start_km', 'end_km', 'up_m', 'down_m', 'moving', 'pace_per_km', 'arrive_elapsed', 'arrive_clock', 'cutoff', 'fluid_ml', 'carbs_g'].join(','),
-      ...p.legs.map(l => ['leg', `"${l.from} → ${l.to}"`, l.startKm.toFixed(2), l.endKm.toFixed(2), Math.round(l.up), Math.round(l.down),
-        fmtDuration(l.movingSec, true), fmtPace(l.paceSec), fmtDuration(l.arriveSec, true), l.arriveClock, this.cutoffs[l.to] || '',
-        Math.ceil(l.fuel.fluidMl), Math.ceil(l.fuel.carbsG)].join(',')),
-      ...p.climbs.map(c => ['climb', `#${c.rank}`, c.startKm.toFixed(2), c.endKm.toFixed(2), Math.round(c.gain), '',
-        fmtDuration(c.sec, true), fmtPace(c.paceSec), '', c.arriveClock, '', '', ''].join(',')),
-      ...p.splits.map(s => ['km', s.km, (s.km - s.distKm).toFixed(2), s.km.toFixed(2), Math.round(s.up), Math.round(s.down),
-        fmtDuration(s.sec, true), fmtPace(s.paceSec), fmtDuration(s.elapsedSec, true), fmtClock(o.startTime, s.elapsedSec), '', '', ''].join(',')),
-    ];
-    downloadBlob(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }),
-      `${fileStem(this.analysis.name)}_plan_${fmtDuration(o.targetSec).replace(':', 'h')}.csv`);
+    if (fmt === 'band') { this.printBand(); return; }
+    const rec = this.record();
+    if (fmt === 'pdf') {
+      const html = toHTML(rec, { chartPng: this.#chartPng(), autoPrint: true });
+      const w = window.open('', '_blank');
+      if (w) { w.document.write(html); w.document.close(); return; }
+      // pop-ups blocked: download the printable page instead
+      downloadBlob(new Blob([html], { type: 'text/html' }), planFileStem(rec) + '.html');
+      status(rec.settings.lang === 'en' ? 'Pop-ups are blocked: downloaded the report as HTML — open it and print to PDF.'
+        : 'Cửa sổ bật lên bị chặn: đã tải báo cáo dạng HTML — mở file và chọn In → Lưu PDF.', true);
+      return;
+    }
+    const f = EXPORT_FORMATS[fmt];
+    const text = exportPlan(fmt, this.analysis, this.plan, rec, fmt === 'html' ? { chartPng: this.#chartPng() } : fmt === 'gpx' ? { points: this.points } : {});
+    downloadBlob(new Blob([text], { type: f.mime + ';charset=utf-8' }), `${planFileStem(rec)}.${f.ext}`);
   }
 
   /** Narrow printable pace band (cut out and tape to a pole / wrap on the wrist). */

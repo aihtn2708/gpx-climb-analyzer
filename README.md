@@ -32,7 +32,7 @@ Climb #2 is the “đoạn gắt nhất” from the race poster (km 19–22, sta
 - **Segmentation**: resample every 10 m → smooth → hysteresis (zig-zag) turning points → merge climbs split by small dips → trim flat lead-in/run-out
 - **Per segment stats**: length, gain, avg grade, steepest 100 m / 500 m / 1 km (with position), FIETS difficulty index, Strava-style category (Cat 4 → HC)
 - **Visuals**: interactive map (OpenTopoMap / OSM), grade-coloured elevation profile with hover, sortable table, CSV export
-- **Race strategy (SUB target)**: enter a finish target such as `sub 9:00` and get a grade-adjusted plan. It includes arrival times at every aid station (with cut-off margins), time and climb rate for every climb, run/hike guidance, per-km splits, fluid and carbs to carry, and prioritised advice. Export it as CSV or a printable pace band
+- **Race strategy (SUB target)**: enter a finish target such as `sub 9:00` and get a grade-adjusted plan. It includes arrival times at every aid station (with cut-off margins), time and climb rate for every climb, run/hike guidance, per-km splits, fluid and carbs to carry, and prioritised advice. Export the full plan as a **PDF report**, a **GPX for your watch** (aid stations named with planned arrival times), Markdown, JSON or CSV, or print a pace band
 - **Poster**: like the example - title, km range, auto-generated description (“Gần 1 km sau khi rời khỏi CP C2…”), 4 stats, mini map, grade-coloured profile, steepest-window bracket. Custom background photo, VI/EN, 4 sizes (1620², 1080², 4:5, 9:16), editable texts, custom km range
 
 ## Run locally
@@ -57,6 +57,7 @@ npm test                                   # unit + regression tests (node:test)
 npm run climbs -- path/to/course.gpx       # print the climb table for any GPX
 npm run climbs -- course.gpx --descents    # include descents
 npm run plan -- course.gpx --target 9:00   # race plan for a SUB target (--start 05:00 --stops typical --limit 18:00 --fatigue 10 --tech mixed --lang vi)
+npm run plan -- course.gpx --target 9:00 --format gpx   # export: json | csv | md | gpx | html (--out file, or - for stdout)
 ```
 
 ## Backend: analysis engine
@@ -84,6 +85,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `dem.js` | Replace elevation with Copernicus GLO-90 DEM, staying inside Open-Meteo's free tier: ≤ 500 points per course (≥ 90 m apart), paced to ≤ 600 points/min, waits out per-minute 429s, cached | `fetchDemElevation`, `DemRateLimitError` |
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `gradeFactor`, `parseDuration`, `fmtPace`, `fmtClock` |
+| `plan-export.js` | Race plan → JSON, CSV, Markdown, watch GPX, printable HTML/PDF (see [Exporting the plan](#exporting-the-plan)) | `planRecord`, `exportPlan`, `toGPX`, `toHTML` |
 
 ### Pipeline: GPX → ranked segments
 
@@ -261,6 +263,20 @@ The official ITRA course is 51.43 km with +2,127 m, a 05:00 start, an 18:00 time
 
 The model is a planning aid, not a prediction. It does not know about heat, night sections, technical footing beyond the descent floor, or the runner's own strengths, so adjust it with your experience.
 
+#### Exporting the plan
+
+In the app, pick a format under **Xuất kế hoạch** and press **Xuất**. From the terminal, use `npm run plan -- … --format <fmt>`. Every format is rendered from one plain, versioned **plan record** (`planRecord()`), so they all contain the same numbers. The record includes your station types, stop overrides and cut-offs.
+
+| Format | What you get | Use it for |
+|---|---|---|
+| **PDF** | A print-ready A4 report: summary cards, the pace chart, all advice, the aid-station plan (arrive, stop, leave, cut-off, what to carry), climbs and per-km splits. It opens the browser's print dialog, so choose *Save as PDF*. | printing, sharing with crew |
+| **GPX (watch)** | The course track plus waypoints named with planned times: aid stations (`CP C2 08:11`), climb starts (`Climb 2 08:24`) and the finish. Details (km, stop, leave time, cut-off, carry) are in each waypoint's description. The original GPX points are kept, so distances on the watch match the course. | COROS / Garmin / Suunto navigation: the watch shows the next waypoint with its planned time |
+| **Markdown** | The same report as text with tables | notes, chat, GitHub |
+| **JSON** | The full record, `format: "gpx-climb-analyzer/race-plan"`, `version: 1` | other tools, spreadsheets, archiving |
+| **CSV** | One sheet with a `section` column (station · climb · descent · km) | Excel / Google Sheets |
+| **HTML** | The PDF report as a page, without the print dialog | web sharing |
+| **Pace band** | A narrow strip with stations, planned times and cut-offs | taping to a pole or wrist |
+
 #### References
 
 1. CT Yeh — *Ultramarathon Time Management: Calculating Cutoff Times and Aid Station Stops* — https://ctyeh.com/articles/5216?lang=en
@@ -320,6 +336,7 @@ src/
     dem.js                 Open-Meteo DEM elevation
     analyze.js             top-level analyze() + DEFAULT_OPTIONS
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
+    plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report
     index.js               public API
   poster/
     render.js              poster renderer (Canvas 2D), one function per layer
