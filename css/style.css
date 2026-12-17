@@ -217,3 +217,9 @@ details.runner .strategy-form { margin-top: 10px; }
 .sci-try-l { color: var(--muted); }
 #sciGradeV { min-width: 36px; color: var(--accent); }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.sci-actions { display: flex; align-items: center; gap: 10px; }
+.sci-more { display: inline-block; font-size: 13px; color: var(--accent); text-decoration: none; margin: 2px 0 8px; }
+.sci-more:hover { text-decoration: underline; }
+.sci-refs { border-top: 1px solid var(--line); padding-top: 10px; color: #cfd6d0; }
+.sci-refs a { color: var(--accent); }
+.sci-table { display: block; max-width: 100%; overflow-x: auto; }

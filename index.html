@@ -211,8 +211,9 @@
       </div>
 
       <div class="panel poster-panel">
-        <div class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2></div>
-        <div class="poster-layout">
+        <div class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2>
+          <button class="btn small" id="posterToggle" type="button" aria-expanded="false" aria-controls="posterBody">Hiện poster</button></div>
+        <div class="poster-layout" id="posterBody" hidden>
           <div class="poster-preview"><canvas id="posterCanvas"></canvas></div>
           <form class="poster-form" id="posterForm" onsubmit="return false">
             <fieldset>

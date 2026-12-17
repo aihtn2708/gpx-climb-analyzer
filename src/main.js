@@ -36,6 +36,21 @@ const table = new SegmentTable($('segTable'), select);
 const map = new MapView($('map'), { onPick: select });
 const chart = new ProfileChart($('profileCanvas'), $('profileTip'), { onPick: select, onHover: i => map.hover(i) });
 const poster = new PosterPanel();
+
+// the poster is optional: collapsed by default, the choice is remembered
+{
+  const btn = document.getElementById('posterToggle'), body = document.getElementById('posterBody');
+  const set = (open) => {
+    body.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Ẩn poster' : 'Hiện poster';
+    try { localStorage.setItem('gca.poster.open', open ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
+  let saved = null;
+  try { saved = localStorage.getItem('gca.poster.open'); } catch { /* ignore */ }
+  set(saved === '1');
+  btn.addEventListener('click', () => set(body.hidden));
+}
 const strategy = new StrategyPanel();
 
 // ------------------------------------------------------------------- analysis
