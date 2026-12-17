@@ -21,7 +21,8 @@ import { minettiCost } from './strategy.js';
 export const RUNNER_DEFAULTS = Object.freeze({
   weightKg: null,   // body mass
   packKg: 2,        // vest + water + kit
-  age: null,        // → HRmax (Tanaka) when HRmax is not given
+  age: null,        // → HRmax (Tanaka; Gulati for women) when HRmax is not given
+  sex: null,        // 'f' | 'm' | null — only changes the age-based HRmax estimate
   hrRest: null,     // bpm, morning resting HR
   hrMax: null,      // bpm, measured if you have it
   vo2max: null,     // ml/kg/min, e.g. from your watch
@@ -84,7 +85,11 @@ export function resolveRunner(input) {
   const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(+v) || +v <= 0 ? null : +v);
   const out = { weightKg: num(r.weightKg), packKg: num(r.packKg) ?? 0, age: num(r.age), hrRest: num(r.hrRest), hrMax: num(r.hrMax), vo2max: num(r.vo2max) };
   out.hrMaxSource = out.hrMax ? 'given' : null;
-  if (!out.hrMax && out.age) { out.hrMax = Math.round(208 - 0.7 * out.age); out.hrMaxSource = 'age'; }   // Tanaka 2001
+  out.sex = r.sex === 'f' || r.sex === 'm' ? r.sex : null;
+  if (!out.hrMax && out.age) {
+    if (out.sex === 'f') { out.hrMax = Math.round(206 - 0.88 * out.age); out.hrMaxSource = 'age-f'; }  // Gulati 2010, women
+    else { out.hrMax = Math.round(208 - 0.7 * out.age); out.hrMaxSource = 'age'; }                       // Tanaka 2001
+  }
   out.vo2Source = out.vo2max ? 'given' : null;
   const rc = r.recent && num(r.recent.km) && num(r.recent.sec) ? r.recent : null;
   if (!out.vo2max && rc) { out.vo2max = danielsVdot(rc.km * 1000, rc.sec); out.vo2Source = 'race'; out.recent = { km: +rc.km, sec: +rc.sec }; }

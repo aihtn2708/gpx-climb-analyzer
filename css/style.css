@@ -232,3 +232,25 @@ details.poster-panel[open] > summary::before { transform: rotate(90deg); }
 details.poster-panel > summary h2 { margin: 0; }
 details.poster-panel[open] > summary { margin-bottom: 10px; }
 details.poster-panel[open] > summary .hint { display: none; }
+
+/* steps, recommendation, improvement plan */
+.step { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: #111; font: 700 13px var(--cond); margin-right: 8px; vertical-align: 1px; }
+h3.st-step { font: 700 17px var(--cond); margin: 14px 0 8px; }
+.st-recommend .rec-box { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px; background: rgba(215,242,58,0.05); }
+.st-recommend .rec-box p { margin: 4px 0; }
+.st-recommend .big { font: 700 26px var(--cond); color: var(--accent); }
+.st-recommend .range { color: var(--muted); }
+.st-improve { border: 1px solid var(--orange, #ff8a12); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+.st-improve h3 { margin: 0 0 6px; font: 700 18px var(--cond); color: #ff8a12; }
+.st-improve h4 { margin: 14px 0 6px; font: 700 15px var(--cond); }
+.imp-table td, .imp-table th { vertical-align: top; }
+.imp-table ul { margin: 0; padding-left: 16px; }
+.imp-table.phases td:last-child { min-width: 320px; }
+.imp-verdict.ok { color: #2fbf3a; } .imp-verdict.no { color: #ff8a12; }
+.imp-verdict b { color: inherit; }
+.imp-verdict .btn { margin-left: 8px; }
+.imp-table td, .imp-table th { text-align: left; }
+.imp-table td:nth-child(3), .imp-table th:nth-child(3) { text-align: right; }
+.imp-table.phases td:nth-child(n+2), .imp-table.phases th:nth-child(n+2) { text-align: left; }
+.imp-table.phases td:nth-child(3), .imp-table.phases td:nth-child(4) { white-space: nowrap; }

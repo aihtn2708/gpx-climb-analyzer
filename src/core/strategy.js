@@ -46,6 +46,8 @@ export const STRATEGY_DEFAULTS = Object.freeze({
   runner: null,           // { weightKg, packKg, age, hrRest, hrMax, vo2max, recent: {km, sec} } — see physiology.js
   hrCap: null,            // null | 'auto' | bpm: slow any section whose estimated HR would pass the cap; the rest rebalances
   predict: true,          // with a runner VO2max: also estimate the finish time your fitness supports
+  descentFloor: null,     // override the descent time floor (default: from technicality) — descending skill
+  holdShift: 0,           // shift of the intensity runners hold (fitness estimate only) — durability / uncertainty
   technicality: 'mixed',
   binM: 100,
   carbsPerHour: 60,       // g
@@ -187,7 +189,8 @@ export function planRace(analysis, options = {}) {
   const prof = analysis.profile, e = prof.eleSmooth, dist = prof.dist;
   const n = e.length;
   const L = dist[n - 1];  // end of the 10 m grid (≤ 10 m short of profile.total): bins cover exactly [0, L]
-  const floor = TECHNICALITY[o.technicality] ?? TECHNICALITY.mixed;
+  // descent time floor: from the terrain, or set directly (descending skill)
+  const floor = o.descentFloor ?? TECHNICALITY[o.technicality] ?? TECHNICALITY.mixed;
 
   // 1a. aid stations = checkpoints strictly inside the course
   //    each with its own stop: override > fixed stopSec > runner style × station type × lateness
@@ -442,13 +445,14 @@ export function planRace(analysis, options = {}) {
  */
 export function predictFinish(analysis, options) {
   const base = { ...options, targetSec: null, flatPaceSec: null, legTimes: {}, hrCap: null, weather: null, date: null, _inner: true };
+  const shift = options.holdShift || 0;   // ± what runners hold, for an uncertainty range
   const gap = (T) => {
     const p = planRace(analysis, { ...base, targetSec: T });
-    return p.physio.meanIntensity - sustainableIntensity(T / 60);
+    return p.physio.meanIntensity - (sustainableIntensity(T / 60) + shift);
   };
   let lo = 1800, hi = 96 * 3600;
   try { if (gap(lo) < 0) return lo; if (gap(hi) > 0) return null; } catch { return null; }
-  for (let k = 0; k < 18; k++) {
+  for (let k = 0; k < 13; k++) {   // 96 h / 0.5 h range → ±0.1 % after 13 halvings
     const mid = Math.sqrt(lo * hi);
     let g; try { g = gap(mid); } catch { lo = mid; continue; }
     if (g > 0) lo = mid; else hi = mid;

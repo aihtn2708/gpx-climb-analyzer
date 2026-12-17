@@ -1,8 +1,11 @@
 /** Race-strategy panel: SUB target → plan, chart, advice, tables, CSV, printable pace band. */
 import {
   planRace, parseDuration, fmtDuration, fmtPace, fmtClock, STRATEGY_DEFAULTS, STATION_TYPES,
-  projectFromCheckpoint, elapsedFromClock,
+  projectFromCheckpoint, elapsedFromClock, predictFinish,
 } from '../core/strategy.js';
+import { improvementPlan } from '../core/improve.js';
+import { resolveRunner } from '../core/physiology.js';
+import { renderRecommend, renderImprove, roundUp5 } from './improve-view.js';
 import { guessUtcOffset } from '../core/daylight.js';
 import { explainSummary, explainBin, showExplain } from './explain.js';
 import { fetchLegWeather } from '../core/weather.js';
@@ -19,7 +22,7 @@ const KIND_LABELS = {
   vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
   en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
 };
-const RUNNER_FIELDS = ['rnWeight', 'rnPack', 'rnAge', 'rnHrRest', 'rnHrMax', 'rnVo2', 'rnRecent', 'rnCap', 'rnCapVal'];
+const RUNNER_FIELDS = ['rnWeight', 'rnPack', 'rnSex', 'rnAge', 'rnHrRest', 'rnHrMax', 'rnVo2', 'rnRecent', 'rnCap', 'rnCapVal'];
 const RUNNER_KEY = 'gca.runner.v1';
 const ZONE_COLORS = ['#7d8a80', '#2fbf3a', '#d7f23a', '#ff8a12', '#ff4d4d'];
 
@@ -56,7 +59,16 @@ export class StrategyPanel {
     this.weather = null;    // {source, date, points} from Open-Meteo
     this.analysis = null;
     this.plan = null;
+    this.targetAuto = true;   // target filled by the app (recommendation); typing a target turns this off
+    $('stTarget').addEventListener('input', () => { this.targetAuto = false; });
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
+    $('strategyPanel').addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-use-target]');
+      if (!b) return;
+      $('stTarget').value = fmtDuration(+b.dataset.useTarget);
+      this.targetAuto = false; this.update();
+      $('stTarget').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
     this.#loadRunner();
     // "how was this simulated?" tooltips on the summary cards (hover, focus or tap)
     this.exTip = document.createElement('div'); this.exTip.className = 'ex-tip'; this.exTip.hidden = true; document.body.appendChild(this.exTip);
@@ -101,10 +113,12 @@ export class StrategyPanel {
     if (!analysis.hasElevation) { $('strategyPanel').hidden = true; return; }
     $('strategyPanel').hidden = false;
     $('stTz').placeholder = String(guessUtcOffset(analysis.profile.lon[0]));
-    if (!$('stTarget').value) {
-      // suggestion: flat-equivalent 8:00/km, rounded to the next half hour
+    this.recKey = null;
+    if (!$('stTarget').value || this.targetAuto) {
+      // default before any fitness data: flat-equivalent 8:00/km, rounded to the next half hour
       const est = planRace(analysis, { flatPaceSec: 480, stopSec: 120 }).summary.finishSec;
       $('stTarget').value = fmtDuration(Math.ceil(est / 1800) * 1800);
+      this.targetAuto = true;
     }
     this.update();
   }
@@ -135,7 +149,7 @@ export class StrategyPanel {
 
   #runner() {
     const n = (id) => ($(id).value === '' ? null : +$(id).value);
-    const r = { weightKg: n('rnWeight'), packKg: n('rnPack') ?? 0, age: n('rnAge'), hrRest: n('rnHrRest'), hrMax: n('rnHrMax'), vo2max: n('rnVo2'), recent: parseRecent($('rnRecent').value) };
+    const r = { weightKg: n('rnWeight'), packKg: n('rnPack') ?? 0, sex: $('rnSex').value || null, age: n('rnAge'), hrRest: n('rnHrRest'), hrMax: n('rnHrMax'), vo2max: n('rnVo2'), recent: parseRecent($('rnRecent').value) };
     return r.weightKg || r.age || r.hrRest || r.hrMax || r.vo2max || r.recent ? r : null;
   }
 
@@ -152,11 +166,27 @@ export class StrategyPanel {
     try { localStorage.setItem(RUNNER_KEY, JSON.stringify(Object.fromEntries(RUNNER_FIELDS.map(id => [id, $(id).value])))); } catch { /* ignore */ }
   }
 
+  /** Improvement plan when the target is faster than the recommendation; computed after the plan renders. */
+  #scheduleImprove(o, rec) {
+    clearTimeout(this.impTimer);
+    const box = $('stImprove');
+    if (!rec || !(o.targetSec > 0) || (rec.sec - o.targetSec) / rec.sec < 0.02) { renderImprove(box, { lang: o.lang, plan: null }); this.impKey = null; return; }
+    const key = JSON.stringify([o.targetSec, this.recKey, o.date]);
+    if (key === this.impKey) return;
+    renderImprove(box, { lang: o.lang, computing: true });
+    this.impTimer = setTimeout(() => {
+      let plan = null;
+      try { plan = improvementPlan(this.analysis, { ...o, legTimes: {}, hrCap: null, weather: null }, { today: new Date().toISOString().slice(0, 10) }); } catch (err) { console.warn('[gca] improvement plan', err); }
+      this.impKey = key;
+      renderImprove(box, { lang: o.lang, plan });
+    }, 250);
+  }
+
   #renderRunnerInfo() {
     const ph = this.plan.physio, en = this.plan.options.lang === 'en', box = $('rnInfo');
     if (!ph) { box.innerHTML = en ? 'Enter at least weight, resting HR + age, VO2max or a recent race.' : 'Nhập ít nhất cân nặng, HR nghỉ + tuổi, VO2max hoặc một thành tích gần đây.'; return; }
     const r = ph.runner, parts = [];
-    const src = { given: en ? 'entered' : 'bạn nhập', age: en ? '208 − 0.7 × age' : '208 − 0.7 × tuổi', race: en ? 'from your race (Daniels VDOT)' : 'từ thành tích (Daniels VDOT)', hr: en ? '15.3 × HRmax / HRrest, rough' : '15.3 × HRmax / HRnghỉ, ước lượng thô' };
+    const src = { given: en ? 'entered' : 'bạn nhập', age: en ? '208 − 0.7 × age' : '208 − 0.7 × tuổi', 'age-f': en ? '206 − 0.88 × age, women' : '206 − 0.88 × tuổi, nữ', race: en ? 'from your race (Daniels VDOT)' : 'từ thành tích (Daniels VDOT)', hr: en ? '15.3 × HRmax / HRrest, rough' : '15.3 × HRmax / HRnghỉ, ước lượng thô' };
     if (r.hrMax) parts.push(`HR max ${r.hrMax} (${src[r.hrMaxSource]})`);
     if (r.vo2max) parts.push(`VO2max ${r.vo2max.toFixed(1)} (${src[r.vo2Source]})`);
     if (!r.hasHR) parts.push(en ? 'add resting HR and max HR (or age) for heart-rate estimates' : 'thêm HR nghỉ và HR max (hoặc tuổi) để ước tính nhịp tim');
@@ -167,9 +197,29 @@ export class StrategyPanel {
     box.innerHTML = esc(parts.join(' · ')) + zones;
   }
 
+  /** Step 2: finish time the runner's fitness supports (with a range), cached by its inputs. */
+  #recommend(o) {
+    const runner = resolveRunner(o.runner);
+    if (!runner || !runner.hasFitness) return (this.rec = null);
+    const base = { ...o, targetSec: null, legTimes: {}, hrCap: null, weather: null, date: null };
+    const key = JSON.stringify([base, this.analysis.totalKm, this.analysis.ascent]);
+    if (key === this.recKey) return this.rec;
+    this.recKey = key;
+    const sec = predictFinish(this.analysis, base);
+    this.rec = sec ? { sec, lo: predictFinish(this.analysis, { ...base, holdShift: 0.03 }) || sec, hi: predictFinish(this.analysis, { ...base, holdShift: -0.03 }) || sec, runner } : null;
+    return this.rec;
+  }
+
   update() {
     if (!this.analysis || !this.analysis.hasElevation) return;
-    const o = this.options();
+    let o = this.options();
+    const rec = this.#recommend(o);
+    if (rec && this.targetAuto) {          // recommend first: the plan starts from what your fitness supports
+      $('stTarget').value = fmtDuration(roundUp5(rec.sec));
+      o = this.options();
+    }
+    renderRecommend($('stRecommend'), { lang: o.lang, rec, runner: rec && rec.runner, analysis: this.analysis, stopProfile: o.stopProfile, targetSec: o.targetSec, targetAuto: this.targetAuto });
+    this.#scheduleImprove(o, rec);
     if (!(o.targetSec > 0)) { $('stTarget').setCustomValidity('9:00, 9h30, sub 10'); return; }
     $('stTarget').setCustomValidity('');
     try {

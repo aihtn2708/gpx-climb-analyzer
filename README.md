@@ -86,6 +86,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `projectFromCheckpoint`, `parseDuration`, `fmtPace`, `fmtClock` |
 | `daylight.js` | Sunrise / sunset / civil twilight (NOAA equations) and the dark parts of a plan | `sunTimes`, `darkSections`, `guessUtcOffset` |
+| `improve.js` | Target faster than the fitness estimate → value of each lever, VO2max still needed, feasibility, phased training plan | `improvementPlan`, `trainingPhases`, `weeksUntil` |
 | `physiology.js` | Runner profile → %VO2 reserve and estimated HR per section, zones, energy, fitness-based finish, HR cap | `resolveRunner`, `physiologyForPlan`, `sustainableIntensity`, `danielsVdot` |
 | `weather.js` | Weather at each station's planned time from Open-Meteo (forecast, recorded or last year) | `fetchLegWeather`, `weatherSource`, `weatherSummary` |
 | `plan-export.js` | Race plan → JSON, CSV, Markdown, watch GPX, printable HTML/PDF (see [Exporting the plan](#exporting-the-plan)) | `planRecord`, `exportPlan`, `toGPX`, `toHTML` |
@@ -349,6 +350,31 @@ What it means for pacing: the base plan already spreads **equal effort** over th
 Limits: these are population equations, not a lab test. HRmax by age has an error of about ±10 bpm, so a measured HRmax is worth much more than any other field. Heat, altitude, sleep and caffeine all shift HR; the plan does not model them.
 
 
+#### Recommended finish time and improvement plan
+
+The strategy panel now runs in three steps: **1 · runner profile**, **2 · recommended finish time**, **3 · target & settings**.
+
+**Recommended time first.** With a VO2max or a recent race, the app computes the finish time your fitness supports *before* you set a target (see Heart rate and runner physiology), with a range for ±3% of HR reserve held. With no target typed, the plan uses it, rounded up to 5 min. "Use as target" fills it in.
+
+**Sex and height.** Sex (optional) changes only the age-based HRmax: women get Gulati (2010), 206 − 0.88 × age; men and unspecified get Tanaka. Sex does not change the recommended time, because VO2max or a race result already describes the runner. Height is not asked for: energy cost in the model is per kg of body mass, so height would change no output.
+
+**Improvement plan** (shown when the target is ≥ 2% faster than recommended). Each factor is applied in turn and re-computed with the same model:
+
+| Factor | Type | Model change |
+|---|---|---|
+| Racer-style stops | race day | stop style → racer |
+| Lighter pack | race day | pack −1 kg (not below 1.5 kg) |
+| Durability | training | +2% of HR reserve held over the race (assumption) |
+| Descending skill | training | descent time floor −0.05 (~6% faster). Measured directly, as time saved on descents at the same pace elsewhere, because in a cost-per-metre model energy doesn't depend on speed |
+| Aerobic fitness | training | VO2max needed for the rest, by bisection |
+
+Reachable VO2max gain = rate × (weeks − taper weeks) / 4, capped at 12%. The rate is a model assumption by level: 3% (VO2max under 40), 2% (40–50), 1% (50–60), 0.3% (60+) per 4 weeks. This follows the evidence that beginners improve quickly and highly trained runners barely move. Weeks come from the race date, or 12 if none is set. If the gain needed is beyond reach, the plan gives a **realistic target** with a "use as target" button.
+
+The **training plan** has four phases: base ~40%, build ~35%, peak (the rest), taper (2 weeks if ≥ 8 weeks). Weekly climbing is 0.6 / 0.9 / 1.2 × the course D+; the long run 30 / 45 / 60% of the target time (capped 2.5 / 4 / 6 h). These are rules of thumb. Sessions are picked from the levers: VO2max intervals when aerobic fitness is short, hill repeats at the hardest climb's grade, descending practice, gut training up to your carbs per hour, back-to-back weekends, CP stop drills. The taper follows Bosquet et al. (2007): about 2 weeks, volume −41–60%, intensity kept.
+
+CLI: `--sex f|m`, `--weeks 12`; with a runner profile and a target faster than the estimate, `plan.js` prints the levers, the VO2max needed, the verdict and the phases.
+
+
 #### References
 
 1. CT Yeh — *Ultramarathon Time Management: Calculating Cutoff Times and Aid Station Stops* — https://ctyeh.com/articles/5216?lang=en
@@ -373,6 +399,9 @@ Limits: these are population equations, not a lab test. HRmax by age has an erro
 20. *Cardiac alterations after trail races of 25, 50, 80 and 160 km* (race HR by distance), Front Physiol 2020 — https://pmc.ncbi.nlm.nih.gov/articles/PMC7531437/
 21. Zanini M, Folland JP, Blagrove RC (2025) *The effect of 90 and 120 min of running on the determinants of endurance performance*, Scand J Med Sci Sports — https://pubmed.ncbi.nlm.nih.gov/40375575/
 22. Daniels J, Gilbert J (1979) *Oxygen Power* (VDOT); Tanaka H et al. (2001) *Age-predicted maximal heart rate revisited*, JACC; Uth N et al. (2004) *Estimation of VO2max from the ratio between HRmax and HRrest*, Eur J Appl Physiol
+23. Gulati M et al. (2010) *Heart rate response to exercise stress testing in asymptomatic women: the St. James Women Take Heart Project*, Circulation 122:130–7 — https://pubmed.ncbi.nlm.nih.gov/20585008/
+24. Bosquet L et al. (2007) *Effects of tapering on performance: a meta-analysis*, Med Sci Sports Exerc 39(8):1358–65 — https://pubmed.ncbi.nlm.nih.gov/17762369/
+25. Bacon AP et al. (2013) *VO2max trainability and high intensity interval training in humans: a meta-analysis*, PLoS One — https://pmc.ncbi.nlm.nih.gov/articles/PMC3774727
 
 ### Data model
 
@@ -420,6 +449,7 @@ src/
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
     daylight.js            sun times, headlamp sections
     physiology.js          runner profile → intensity, HR, zones, energy, fitness estimate
+    improve.js             improvement plan: levers, VO2max needed, feasibility, training phases
     weather.js             Open-Meteo weather per station
     plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report
     race-card.js           pocket race card (A6 / A7 / A4 cut & fold) with SVG course profile

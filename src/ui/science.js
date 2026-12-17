@@ -9,6 +9,7 @@ import {
 } from '../core/strategy.js';
 import { sustainableIntensity, SUSTAINABLE, TERRAIN, effCost, DRIFT_MAX, DRIFT_MIN, ECON_DRIFT } from '../core/physiology.js';
 import { $ } from './dom.js';
+import { DURABILITY_GAIN, DESCENT_GAIN, VO2_GAIN_CAP } from '../core/improve.js';
 
 const README = 'https://github.com/aihtn2708/gpx-climb-analyzer#readme';
 const README_AT = (anchor) => 'https://github.com/aihtn2708/gpx-climb-analyzer' + anchor;
@@ -182,7 +183,17 @@ const T = {
         <p>Các chặng còn lại được nhân với tỉ lệ này (giả định VĐV duy trì xu hướng hiện tại), cộng thời gian dừng đã lên kế hoạch, cho ra thời điểm tới mới, khoảng dư so với COT và thời gian về đích dự kiến.</p>`,
       },
       {
-        id: 'sci-limits', h: '12. Giới hạn của mô hình',
+        id: 'sci-improve', h: '12. Thời gian gợi ý và kế hoạch cải thiện', more: '#recommended-finish-time-and-improvement-plan',
+        body: `<p><b>Thời gian gợi ý</b> được tính trước khi đặt mục tiêu: đó là thời gian T mà cường độ trung bình kế hoạch yêu cầu bằng cường độ duy trì được trong T giờ (mục 9). Khoảng dao động tương ứng với cường độ duy trì được ±3% dự trữ nhịp tim. Nếu chưa nhập mục tiêu, App dùng thời gian gợi ý (làm tròn lên 5 phút).</p>
+        <p><b>Giới tính</b> chỉ ảnh hưởng tới HR max ước tính theo tuổi: nữ dùng công thức Gulati (2010) HR max = 206 − 0.88 × tuổi, nam và không nêu dùng Tanaka. Giới tính không làm thay đổi thời gian gợi ý, vì VO2max hoặc thành tích đã phản ánh thể lực. <b>Chiều cao</b> không được dùng: chi phí năng lượng được tính trên mỗi kg khối lượng cơ thể.</p>
+        <p><b>Kế hoạch cải thiện</b> xuất hiện khi mục tiêu nhanh hơn thời gian gợi ý từ 2%. Các yếu tố được áp dụng lần lượt, mỗi bước tính lại bằng cùng mô hình:</p>
+        <ol><li>Dừng CP theo kiểu thi đấu thành tích.</li><li>Balo nhẹ hơn 1 kg (không dưới 1.5 kg).</li><li>Sức bền dài: duy trì thêm ${DURABILITY_GAIN * 100}% dự trữ nhịp tim (giả định).</li><li>Kỹ thuật đổ dốc: giá trị tối thiểu của hệ số thời gian khi đổ dốc giảm ${DESCENT_GAIN} (nhanh hơn khoảng 6%). Đổ dốc bị giới hạn bởi kỹ thuật chứ không phải năng lượng, nên phần này được tính trực tiếp: thời gian tiết kiệm trên các đoạn đổ dốc với cùng pace ở các đoạn khác.</li><li>Thể lực hiếu khí: mức VO2max cần thiết cho phần chênh lệch còn lại, giải bằng phương pháp chia đôi.</li></ol>
+        <div class="formula">tăng VO2max có thể đạt ≈ tốc độ(VO2max hiện tại) × (số tuần − tuần giảm tải) / 4, tối đa ${VO2_GAIN_CAP * 100}%</div>
+        <p>Tốc độ tăng mỗi 4 tuần là giả định của mô hình: 3% (VO2max dưới 40), 2% (40–50), 1% (50–60), 0.3% (từ 60). Người mới tập cải thiện nhanh hơn; VĐV đã tập luyện nhiều năm có thể chỉ tăng khoảng 1% mỗi năm. Nếu mức tăng cần thiết vượt mức có thể đạt, App đưa ra <b>mục tiêu thực tế</b>: thời gian dự kiến sau khi áp dụng các yếu tố và mức tăng VO2max có thể đạt.</p>
+        <p><b>Kế hoạch tập luyện</b> gồm bốn giai đoạn: nền tảng (~40%), phát triển (~35%), chuyên biệt (phần còn lại) và giảm tải. Khối lượng leo mỗi tuần khoảng 0.6 / 0.9 / 1.2 lần tổng leo của cung đường; chạy dài khoảng 30 / 45 / 60% thời gian mục tiêu (tối đa 2.5 / 4 / 6 giờ). Đây là quy tắc kinh nghiệm. Giai đoạn giảm tải theo phân tích tổng hợp của Bosquet (2007): khoảng 2 tuần, giảm khối lượng 41–60%, giữ cường độ.</p>`,
+      },
+      {
+        id: 'sci-limits', h: '13. Giới hạn của mô hình',
         body: `<ul><li>Các công thức dựa trên số liệu trung bình của quần thể, không thay thế được kết quả đo riêng của từng VĐV. HR max ước tính theo tuổi có sai số khoảng ±10 bpm; nên nhập HR max đo được nếu có.</li><li>Độ cao GPS luôn có sai số; làm mượt và DEM giảm được nhưng không loại bỏ hoàn toàn.</li><li>Độ khó kỹ thuật chỉ được mô tả bằng một mức (dễ / trung bình / kỹ thuật) cho toàn bộ cung đường.</li><li>Nắng nóng, độ cao, thiếu ngủ, chấn thương và ùn tắc tại đoạn single track chưa được mô hình hoá.</li><li>Kế hoạch là công cụ chuẩn bị, không phải dự đoán chắc chắn; cần điều chỉnh theo kinh nghiệm và cảm nhận trong ngày thi đấu.</li></ul>`,
       },
     ],
@@ -277,7 +288,17 @@ const T = {
         <p>The remaining legs are scaled by this ratio (assuming you keep going as you are), planned stops are added back, and you get new arrival times, cut-off margins and the finish.</p>`,
       },
       {
-        id: 'sci-limits', h: '12. Limits of the model',
+        id: 'sci-improve', h: '12. Recommended time and improvement plan', more: '#recommended-finish-time-and-improvement-plan',
+        body: `<p>The <b>recommended time</b> comes before the target: the time T at which the plan's average intensity equals what runners hold for T hours (part 9). The range shifts what runners hold by ±3% of HR reserve. With no target typed, the app uses the recommendation (rounded up to 5 min).</p>
+        <p><b>Sex</b> only changes the age-based HRmax: women use Gulati (2010), HRmax = 206 − 0.88 × age; men and unspecified use Tanaka. It does not change the recommended time, since VO2max or a race already describes fitness. <b>Height</b> is not used: energy cost is per kg of body mass.</p>
+        <p>The <b>improvement plan</b> appears when the target is at least 2% faster than recommended. Factors are applied in turn, each re-computed with the same model:</p>
+        <ol><li>Racer-style aid-station stops.</li><li>A pack 1 kg lighter (not below 1.5 kg).</li><li>Durability: hold ${DURABILITY_GAIN * 100}% more of HR reserve (assumption).</li><li>Descending skill: the descent time floor ${DESCENT_GAIN} lower (about 6% faster). Descents are limited by technique, not energy, so this one is measured directly: time saved on descents at the same pace elsewhere.</li><li>Aerobic fitness: the VO2max needed for the remaining gap, solved by bisection.</li></ol>
+        <div class="formula">reachable VO2max gain ≈ rate(current VO2max) × (weeks − taper weeks) / 4, at most ${VO2_GAIN_CAP * 100}%</div>
+        <p>The rate per 4 weeks is a model assumption: 3% (VO2max under 40), 2% (40–50), 1% (50–60), 0.3% (60+). Beginners improve faster; runners with years of training may gain about 1% a year. When the gain needed is beyond reach, the app gives a <b>realistic target</b>: the time after the factors plus the reachable VO2max gain.</p>
+        <p>The <b>training plan</b> has four phases: base (~40%), build (~35%), peak (the rest) and taper. Weekly climbing is about 0.6 / 0.9 / 1.2 × the course ascent; the long run about 30 / 45 / 60% of the target time (at most 2.5 / 4 / 6 h). These are rules of thumb. The taper follows Bosquet's (2007) meta-analysis: about 2 weeks, volume cut by 41–60%, intensity kept.</p>`,
+      },
+      {
+        id: 'sci-limits', h: '13. Limits of the model',
         body: `<ul><li>The equations are population averages, not your own lab test. Age-predicted HRmax is off by about ±10 bpm.</li><li>GPS elevation is noisy; smoothing and DEM help but don't remove all of it.</li><li>Terrain technicality is one level (smooth / mixed / technical) for the whole course.</li><li>Heat, altitude, sleep, injuries and queues at single-track sections are not modelled.</li><li>The plan is a preparation tool, not a prediction: adjust it with experience and race-day feel.</li></ul>`,
       },
     ],
