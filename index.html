@@ -210,10 +210,9 @@
         <p class="hint">Mô hình: tốc độ theo độ dốc (Minetti 2002), giới hạn tốc độ xuống dốc theo địa hình, hao hụt sức tăng dần, cộng thời gian dừng theo loại trạm và kiểu dừng (dài hơn về cuối). Đây là kế hoạch tham khảo; hãy điều chỉnh theo thể lực, thời tiết và kinh nghiệm của bạn.</p>
       </div>
 
-      <div class="panel poster-panel">
-        <div class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2>
-          <button class="btn small" id="posterToggle" type="button" aria-expanded="false" aria-controls="posterBody">Hiện poster</button></div>
-        <div class="poster-layout" id="posterBody" hidden>
+      <details class="panel poster-panel" id="posterPanel">
+        <summary class="panel-head"><h2>Poster đoạn dốc · Climb poster</h2><span class="hint">bấm để mở / thu gọn</span></summary>
+        <div class="poster-layout" id="posterBody">
           <div class="poster-preview"><canvas id="posterCanvas"></canvas></div>
           <form class="poster-form" id="posterForm" onsubmit="return false">
             <fieldset>
@@ -266,7 +265,7 @@
             <button class="btn primary wide" id="downloadBtn" type="button">Tải PNG</button>
           </form>
         </div>
-      </div>
+      </details>
     </section>
 
     <section id="science" class="panel science" aria-label="Khoa học · Science"></section>

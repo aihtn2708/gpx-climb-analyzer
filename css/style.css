@@ -223,3 +223,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .sci-refs { border-top: 1px solid var(--line); padding-top: 10px; color: #cfd6d0; }
 .sci-refs a { color: var(--accent); }
 .sci-table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* poster: expandable panel */
+details.poster-panel > summary { cursor: pointer; list-style: none; margin-bottom: 0; justify-content: flex-start; }
+details.poster-panel > summary::-webkit-details-marker { display: none; }
+details.poster-panel > summary::before { content: '▸'; color: var(--accent); font-size: 18px; transition: transform .15s; display: inline-block; }
+details.poster-panel[open] > summary::before { transform: rotate(90deg); }
+details.poster-panel > summary h2 { margin: 0; }
+details.poster-panel[open] > summary { margin-bottom: 10px; }
+details.poster-panel[open] > summary .hint { display: none; }

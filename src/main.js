@@ -39,17 +39,11 @@ const poster = new PosterPanel();
 
 // the poster is optional: collapsed by default, the choice is remembered
 {
-  const btn = document.getElementById('posterToggle'), body = document.getElementById('posterBody');
-  const set = (open) => {
-    body.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = open ? 'Ẩn poster' : 'Hiện poster';
-    try { localStorage.setItem('gca.poster.open', open ? '1' : '0'); } catch { /* storage unavailable */ }
-  };
-  let saved = null;
-  try { saved = localStorage.getItem('gca.poster.open'); } catch { /* ignore */ }
-  set(saved === '1');
-  btn.addEventListener('click', () => set(body.hidden));
+  const panel = document.getElementById('posterPanel');
+  try { panel.open = localStorage.getItem('gca.poster.open') === '1'; } catch { /* storage unavailable */ }
+  panel.addEventListener('toggle', () => {
+    try { localStorage.setItem('gca.poster.open', panel.open ? '1' : '0'); } catch { /* ignore */ }
+  });
 }
 const strategy = new StrategyPanel();
 
