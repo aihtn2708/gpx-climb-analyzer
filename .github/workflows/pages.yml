@@ -33,6 +33,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Cache busting: give every deployed JS/CSS file a URL with this commit in it, so a browser
+      # never mixes files from an old and a new deploy (GitHub Pages lets browsers cache for 10 min).
+      - name: Version asset URLs
+        run: |
+          V="${GITHUB_SHA::7}"
+          sed -i -E "s#src=\"src/main\.js\"#src=\"src/main.js?v=$V\"#; s#href=\"css/style\.css\"#href=\"css/style.css?v=$V\"#" index.html
+          find src -name '*.js' -exec sed -i -E "s#(from '\.{1,2}/[^']+\.js)'#\1?v=$V'#g" {} +
+          grep -c "?v=$V" index.html
+          grep -rho "?v=$V" src | wc -l
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

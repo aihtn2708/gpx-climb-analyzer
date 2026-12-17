@@ -12,10 +12,10 @@ import { PosterPanel } from './ui/poster-panel.js';
 import { StrategyPanel } from './ui/strategy-panel.js';
 import { renderScience } from './ui/science.js';
 
-renderScience(document.documentElement.lang === 'en' ? 'en' : 'vi');
-document.getElementById('scienceLink').addEventListener('click', () => {
-  const s = document.getElementById('science'); s.querySelectorAll('details').forEach((d, k) => { if (k < 3) d.open = true; });
-});
+/** Optional parts of the page must never stop GPX loading: run them guarded. */
+function safe(name, fn) {
+  try { return fn(); } catch (err) { console.warn(`[gca] ${name} disabled:`, err); return null; }
+}
 
 const SAMPLE_URL = 'samples/55km-prenn-trail-summit-2026.gpx';
 const DEM_LABEL = 'Lấy độ cao từ DEM (Open-Meteo)';
@@ -35,17 +35,8 @@ const select = (seg) => store.set({ selected: seg });
 const table = new SegmentTable($('segTable'), select);
 const map = new MapView($('map'), { onPick: select });
 const chart = new ProfileChart($('profileCanvas'), $('profileTip'), { onPick: select, onHover: i => map.hover(i) });
-const poster = new PosterPanel();
-
-// the poster is optional: collapsed by default, the choice is remembered
-{
-  const panel = document.getElementById('posterPanel');
-  try { panel.open = localStorage.getItem('gca.poster.open') === '1'; } catch { /* storage unavailable */ }
-  panel.addEventListener('toggle', () => {
-    try { localStorage.setItem('gca.poster.open', panel.open ? '1' : '0'); } catch { /* ignore */ }
-  });
-}
-const strategy = new StrategyPanel();
+const poster = safe('poster', () => new PosterPanel());
+const strategy = safe('strategy', () => new StrategyPanel());
 
 // ------------------------------------------------------------------- analysis
 function run() {
@@ -72,7 +63,7 @@ store.on('segs', (segs, { analysis }) => {
   table.render(segs, null);
   chart.setData(analysis, segs);
   map.setData(analysis, segs);
-  strategy.setAnalysis(analysis, store.get().gpx && store.get().gpx.points);
+  if (strategy) safe('strategy', () => strategy.setAnalysis(analysis, store.get().gpx && store.get().gpx.points));
   $('segSelect').innerHTML =
     segs.map((s, i) => `<option value="${i}">${esc(segmentLine(s))}</option>`).join('') +
     '<option value="custom">Đoạn tự chọn…</option>';
@@ -87,7 +78,7 @@ store.on('selected', (seg, { analysis, segs }) => {
   $('customTo').value = seg.endKm.toFixed(2);
   const i = segs.indexOf(seg);
   $('segSelect').value = i >= 0 ? String(i) : 'custom';
-  poster.show(analysis, seg);
+  if (poster) safe('poster', () => poster.show(analysis, seg));
 });
 
 // -------------------------------------------------------------------- loading
@@ -177,10 +168,27 @@ document.addEventListener('drop', e => {
   const f = e.dataTransfer.files[0];
   if (!f) return;
   if (/\.gpx$/i.test(f.name)) readFile(f);
-  else if (f.type.startsWith('image/')) poster.setBackground(f);
+  else if (f.type.startsWith('image/') && poster) poster.setBackground(f);
 });
 
 // ?sample (or ?demo) auto-loads the sample course
 if (/[?&](sample|demo)\b/.test(location.search)) loadSample();
 
-
+// ------------------------------------------------------- optional page parts
+// (after the core handlers above, and guarded, so they can never block GPX loading)
+safe('poster toggle', () => {
+  const panel = document.getElementById('posterPanel');
+  if (!panel) return;
+  try { panel.open = localStorage.getItem('gca.poster.open') === '1'; } catch { /* storage unavailable */ }
+  panel.addEventListener('toggle', () => {
+    try { localStorage.setItem('gca.poster.open', panel.open ? '1' : '0'); } catch { /* ignore */ }
+  });
+});
+safe('science', () => {
+  renderScience(document.documentElement.lang === 'en' ? 'en' : 'vi');
+  const link = document.getElementById('scienceLink');
+  if (link) link.addEventListener('click', () => {
+    document.querySelectorAll('#science details').forEach((d, k) => { if (k < 3) d.open = true; });
+  });
+});
+window.__gcaReady = true;

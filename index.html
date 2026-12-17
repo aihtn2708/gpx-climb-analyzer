@@ -275,6 +275,22 @@
     <p>Chạy hoàn toàn trên trình duyệt · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · DEM: Copernicus GLO-90 via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
   </footer>
 
+  <script>
+    // If the app fails to start (usually old cached files mixed with a new version right after an update),
+    // say so instead of leaving the buttons silently dead.
+    (function () {
+      function warn() {
+        if (window.__gcaReady) return;
+        var el = document.getElementById('status');
+        if (!el) return;
+        el.hidden = false; el.classList.add('error');
+        el.innerHTML = 'Trang vừa được cập nhật nhưng trình duyệt còn giữ bản cũ. Hãy tải lại trang (Ctrl+Shift+R, hoặc ⌘+Shift+R trên Mac). '
+          + '<button type="button" class="btn small" onclick="location.reload()">Tải lại</button>';
+      }
+      window.addEventListener('error', function () { setTimeout(warn, 0); });
+      window.addEventListener('load', function () { setTimeout(warn, 1500); });
+    })();
+  </script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>

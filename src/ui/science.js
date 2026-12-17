@@ -92,98 +92,98 @@ function chartStops(L) {
 // ---------------------------------------------------------------- text
 const T = {
   vi: {
-    title: 'Khoa học đằng sau chiến thuật',
-    lead: 'Bạn có bao giờ thắc mắc vì sao app bảo bạn chống gậy đi bộ ở con dốc này, chạy ở đoạn kia, hay tới CP C2 lúc 8:10? Phần này kể lại từng bước app "nghĩ" ra kế hoạch: từ file GPX tới từng khúc 100 m, thời gian, nhịp tim và lời khuyên. Biểu đồ được vẽ thẳng từ công thức app đang dùng, nên bạn thấy gì ở đây thì app tính đúng như vậy.',
+    title: 'Cơ sở khoa học của chiến thuật',
+    lead: 'Phần này trình bày cách App tính toán và mô phỏng chiến thuật thi đấu: từ dữ liệu GPX tới từng đoạn 100 m, thời gian, nhịp tim và các khuyến nghị. Mọi biểu đồ được vẽ trực tiếp từ các hàm của mô hình, vì vậy luôn phản ánh đúng cách App tính.',
     toc: 'Mục lục', readme: 'Đọc README', more: 'Chi tiết kỹ thuật trong README',
-    refs: 'Muốn đọc kỹ hơn? Tài liệu đầy đủ (kiến trúc, thuật toán, công thức) nằm trong <a href="{README}" target="_blank" rel="noopener">README trên GitHub</a>, kèm <a href="{REFS}" target="_blank" rel="noopener">danh sách tài liệu tham khảo</a>.',
-    xGrade: 'độ dốc', yVsFlat: 'so với đường bằng', cMinetti: 'Minetti C(i) ÷ 3.6', cFactor: 'hệ số thời gian (trail thường)', cTrail: 'năng lượng thật trên trail',
-    xCourse: 'phần cung đường đã đi', yTime: 'hệ số thời gian', cFlatDown: 'đường bằng / đổ dốc', cUphill: 'leo dốc',
-    xHours: 'thời gian đua (thang log)', yHrr: '% dự trữ nhịp tim', cHold: 'mức nỗ lực giữ nổi',
-    yStop: 'phút dừng', try: 'Thử kéo độ dốc', tryPace: 'nếu pace đường bằng của bạn là 7:50/km',
+    refs: 'Tài liệu đầy đủ (kiến trúc, thuật toán, công thức) có trong <a href="{README}" target="_blank" rel="noopener">README trên GitHub</a>, kèm <a href="{REFS}" target="_blank" rel="noopener">danh sách tài liệu tham khảo</a>.',
+    xGrade: 'độ dốc', yVsFlat: 'so với đường bằng', cMinetti: 'Minetti C(i) ÷ 3.6', cFactor: 'hệ số thời gian (trail trung bình)', cTrail: 'tiêu hao năng lượng trên trail',
+    xCourse: 'tỉ lệ cung đường đã đi', yTime: 'hệ số thời gian', cFlatDown: 'đường bằng / đổ dốc', cUphill: 'leo dốc',
+    xHours: 'thời gian thi đấu (thang log)', yHrr: '% dự trữ nhịp tim', cHold: 'cường độ duy trì được',
+    yStop: 'phút dừng', try: 'Thử thay đổi độ dốc', tryPace: 'với pace đường bằng 7:50/km',
     sections: [
       {
-        id: 'sci-pipeline', h: '1. Từ file GPX tới kế hoạch đua', more: '#pipeline-gpx--ranked-segments',
-        body: `<ol class="flow"><li><b>File GPX</b>: đường chạy, độ cao và các CP mà BTC gắn sẵn.</li><li><b>Hồ sơ độ cao</b>: đo quãng đường, chia đều mỗi 10 m, "là phẳng" nhiễu GPS.</li><li><b>Các con dốc</b>: tìm chân dốc và đỉnh, gộp những dốc nối nhau, bỏ đoạn bằng ở hai đầu, xếp hạng dốc gắt.</li><li><b>Kế hoạch</b>: cắt cung đường thành từng khúc 100 m. Mỗi khúc tốn bao lâu tuỳ độ dốc, độ mệt và thời gian dừng CP, rồi app "chia" sao cho vừa khít mục tiêu sub của bạn.</li><li><b>Thể trạng</b> (nếu bạn nhập): mỗi khúc nặng cỡ nào với tim phổi của bạn → nhịp tim, năng lượng, mục tiêu hợp sức.</li><li><b>Lời khuyên và thẻ bỏ túi</b>: rút ra từ chính các con số của kế hoạch.</li></ol>
-        <p>Mọi phép tính chạy ngay trên máy bạn. App chỉ ra Internet khi bạn bấm lấy độ cao DEM hoặc thời tiết.</p>`,
+        id: 'sci-pipeline', h: '1. Quy trình: từ dữ liệu tới chiến thuật', more: '#pipeline-gpx--ranked-segments',
+        body: `<ol class="flow"><li><b>Dữ liệu GPX</b>: toạ độ, độ cao và các CP do BTC đánh dấu.</li><li><b>Hồ sơ độ cao</b>: tính khoảng cách, chia lại thành lưới đều 10 m, làm mượt để loại nhiễu GPS.</li><li><b>Phân đoạn dốc</b>: xác định chân dốc và đỉnh dốc, gộp các dốc liền nhau, loại phần bằng ở hai đầu, xếp hạng theo độ khó.</li><li><b>Kế hoạch</b>: chia cung đường thành các đoạn 100 m; thời gian mỗi đoạn phụ thuộc độ dốc, mức mệt mỏi và thời gian dừng tại CP; sau đó giải để tổng thời gian đúng mục tiêu.</li><li><b>Sinh lý</b> (khi có hồ sơ VĐV): nhu cầu oxy của từng đoạn → % dự trữ → nhịp tim, năng lượng tiêu hao, thời gian phù hợp thể lực.</li><li><b>Khuyến nghị và xuất kế hoạch</b>: các quy tắc dựa trên số liệu của kế hoạch.</li></ol>
+        <p>Mọi phép tính được thực hiện trên trình duyệt (và Node CLI). App chỉ tham khảo dữ liệu từ Internet khi bạn bấm lấy độ cao DEM hoặc thời tiết.</p>`,
       },
       {
-        id: 'sci-course', h: '2. Đọc cung đường: dốc thật và dốc "ảo"', more: '#algorithms-step-by-step',
-        body: `<p>Độ cao từ GPS hay bị nhiễu: đang chạy đường bằng mà số liệu nhảy lên xuống vài mét. Kết quả là những "bức tường 30–40%" chỉ dài vài bước, và tổng leo bị phình to. Vì vậy app chia lại cung đường thành các mốc đều <b>10 m</b> (khoảng cách đo bằng công thức haversine trên mặt cầu Trái Đất), rồi lấy trung bình độ cao trong mỗi <b>60 m</b> để làm mượt.</p>
-        <p><b>Tìm con dốc.</b> Một đỉnh chỉ được tính khi đường đã đổ xuống ít nhất 10 m sau nó, nên mấy cái gò nhỏ không cắt đôi con dốc. Hai dốc nối nhau, chỗ võng ở giữa không quá 20% độ cao của dốc nhỏ hơn, thì gộp làm một. Cũng giống runner vẫn gọi "con dốc dài 3 km" dù giữa chừng có đoạn thoải. Đoạn bằng (dưới 2%) ở chân và đỉnh bị cắt bỏ. Dốc nào leo từ 50 m và trung bình từ 3% trở lên mới được giữ lại.</p>
+        id: 'sci-course', h: '2. Xử lý cung đường', more: '#algorithms-step-by-step',
+        body: `<p>Độ cao ghi bằng GPS thường có nhiễu: trên đoạn bằng, số liệu vẫn dao động vài mét. Nhiễu này tạo ra các đoạn dốc 30–40% giả chỉ dài vài mét và làm tăng tổng độ cao leo. Vì vậy, App tính khoảng cách bằng công thức haversine (bán kính Trái Đất 6&nbsp;371&nbsp;008.8&nbsp;m), chia lại hồ sơ thành lưới đều <b>10 m</b>, rồi làm mượt độ cao bằng trung bình trượt <b>60 m</b>.</p>
+        <p><b>Xác định đoạn dốc.</b> Một đỉnh chỉ được ghi nhận khi hồ sơ đã giảm ít nhất 10 m sau đỉnh đó (cơ chế trễ, <i>hysteresis</i>), nhờ vậy các gò nhỏ không chia cắt một con dốc. Hai dốc liền nhau được gộp nếu phần võng giữa chúng không vượt quá 20% độ cao leo của dốc nhỏ hơn. Phần bằng (dưới 2%) ở chân và đỉnh được cắt bỏ. Một đoạn được giữ lại khi độ cao leo từ 50 m và độ dốc trung bình từ 3%.</p>
         <div class="formula">FIETS = H² / (10 · D) &nbsp;&nbsp;(H = độ cao leo, m; D = chiều dài, m)</div>
-        <p>FIETS ưu tiên dốc <i>gắt</i> hơn dốc <i>dài</i>: leo 300 m trong 2 km "đau" hơn leo 300 m trong 5 km. Vì thế app dùng nó để chọn "ĐOẠN GẮT NHẤT" trên poster. Hạng Cat 4 → HC tính kiểu Strava: chiều dài × độ dốc trung bình.</p>`,
+        <p>Chỉ số FIETS đánh giá cao độ <i>gắt</i> hơn độ <i>dài</i>: leo 300 m trong 2 km được xếp khó hơn leo 300 m trong 5 km. App dùng chỉ số này để chọn "đoạn gắt nhất". Hạng Cat 4 → HC được tính theo cách của Strava: chiều dài × độ dốc trung bình.</p>`,
       },
       {
-        id: 'sci-energy', h: '3. Dốc "ăn" bao nhiêu sức? (Minetti 2002)', more: '#model-and-outputs',
-        body: `<p>Nhóm nghiên cứu của Minetti cho người chạy trên máy chạy nghiêng ở nhiều độ dốc và đo năng lượng tiêu hao. Kết quả là một đường cong cho biết cần bao nhiêu năng lượng (J) để đưa 1 kg cơ thể đi 1 m ở độ dốc <i>i</i>:</p>
+        id: 'sci-energy', h: '3. Dốc "bào" bao nhiêu sức? (Minetti 2002)', more: '#model-and-outputs',
+        body: `<p>Minetti và cộng sự đo năng lượng tiêu hao của người chạy trên máy chạy nghiêng ở nhiều độ dốc khác nhau. Kết quả là hàm chi phí năng lượng (J) để di chuyển 1 kg khối lượng cơ thể trên 1 m ở độ dốc <i>i</i>:</p>
         <div class="formula">C(i) = 155.4 i⁵ − 30.4 i⁴ − 43.3 i³ + 46.3 i² + 19.5 i + 3.6 &nbsp;J/kg/m</div>
-        <p>Đường bằng tốn 3.6. App giả định bạn <b>chạy theo cảm nhận, giữ nỗ lực đều chứ không giữ pace đều</b>, đúng tinh thần "lên dốc chậm, xuống dốc nhanh". Khúc nào tốn gấp đôi năng lượng thì mất gấp đôi thời gian: <b>hệ số thời gian = C(i) / 3.6</b>. Dốc 12% mất khoảng 1.8 lần thời gian so với đường bằng, 18% khoảng 2.3 lần, 25% khoảng 3 lần.</p>
-        <p><b>Đổ dốc thì khác.</b> Về lý thuyết bạn có thể lao rất nhanh vì tốn ít sức. Nhưng trên đường mòn đá lởm chởm, trơn trượt, giới hạn là đôi chân và kỹ thuật. Nên app đặt "trần" tốc độ xuống dốc theo địa hình: đường dễ ${TECHNICALITY.smooth}, trail thường ${TECHNICALITY.mixed}, đường kỹ thuật ${TECHNICALITY.technical}. Tức là đổ dốc nhanh nhất cũng chỉ khoảng ${(1 / TECHNICALITY.smooth).toFixed(2)} / ${(1 / TECHNICALITY.mixed).toFixed(2)} / ${(1 / TECHNICALITY.technical).toFixed(2)} lần tốc độ chạy bằng.</p>`,
+        <p>Trên đường bằng, C = 3.6. Mô hình giả định VĐV <b>duy trì nỗ lực đều thay vì pace đều</b>, phù hợp với nguyên tắc "lên dốc chậm, xuống dốc nhanh". Khi đó thời gian trên mỗi mét tỉ lệ với chi phí năng lượng: <b>hệ số thời gian = C(i) / 3.6</b>. Ở độ dốc 12%, thời gian cần thiết khoảng 1.8 lần so với đường bằng; 18% khoảng 2.3 lần; 25% khoảng 3.0 lần.</p>
+        <p><b>Đổ dốc.</b> Về mặt năng lượng, VĐV có thể xuống dốc rất nhanh; trên đường mòn, giới hạn thực tế là kỹ thuật và an toàn. Do đó hệ số thời gian có giá trị tối thiểu theo loại địa hình: dễ ${TECHNICALITY.smooth}, trung bình ${TECHNICALITY.mixed}, kỹ thuật ${TECHNICALITY.technical}, tương ứng tốc độ xuống dốc tối đa khoảng ${(1 / TECHNICALITY.smooth).toFixed(2)} / ${(1 / TECHNICALITY.mixed).toFixed(2)} / ${(1 / TECHNICALITY.technical).toFixed(2)} lần tốc độ trên đường bằng.</p>`,
         chart: 'energy', tryIt: true,
       },
       {
-        id: 'sci-modes', h: '4. Khi nào chạy, khi nào chống gậy đi bộ?', more: '#model-and-outputs',
-        body: `<p>Dân trail ai cũng từng gặp cảnh này: ở dốc gắt, người power hike cạnh mình đi không chậm hơn mình đang cố chạy, mà tim lại nhẹ hơn. Lý do là dốc càng gắt, đi bộ nhanh càng tiết kiệm sức hơn chạy. Còn trên đường bằng, nếu "chạy" chậm hơn khoảng 1.6 m/s (≈ ${fmtPace(1000 / MODES.walkSpeed)}/km) thì đi bộ nhanh còn hiệu quả hơn. App chọn cách di chuyển theo cả độ dốc lẫn tốc độ trong kế hoạch:</p>
-        <table class="sci-table"><tr><th>Khi gặp</th><th>Bạn nên</th></tr>
-        <tr><td>dốc dưới ${MODES.mixed}%</td><td>chạy</td></tr>
-        <tr><td>${MODES.mixed}–${MODES.hike}%, còn chạy nhanh hơn ${MODES.walkSpeed} m/s</td><td>chạy xen đi bộ</td></tr>
-        <tr><td>từ ${MODES.hike}%, hoặc ${MODES.mixed}–${MODES.hike}% mà chậm hơn ${MODES.walkSpeed} m/s</td><td>chống gậy đi bộ dốc (power hike)</td></tr>
-        <tr><td>đổ dốc, gắt hơn ${MODES.steepDown}%</td><td>xuống dốc gắt: bước ngắn, nhìn đường</td></tr></table>`,
+        id: 'sci-modes', h: '4. Chạy hay đi bộ dốc', more: '#model-and-outputs',
+        body: `<p>Ở độ dốc lớn, đi bộ nhanh (power hike) tiêu hao ít năng lượng hơn chạy ở cùng tốc độ. Trên đường bằng, tốc độ đi bộ kinh tế nhất vào khoảng 1.5–1.6 m/s; chạy chậm hơn mức này (≈ ${fmtPace(1000 / MODES.walkSpeed)}/km) kém hiệu quả hơn đi bộ nhanh. App xác định cách di chuyển theo cả độ dốc và tốc độ trong kế hoạch:</p>
+        <table class="sci-table"><tr><th>Điều kiện</th><th>Cách di chuyển</th></tr>
+        <tr><td>độ dốc dưới ${MODES.mixed}%</td><td>chạy</td></tr>
+        <tr><td>${MODES.mixed}–${MODES.hike}%, tốc độ từ ${MODES.walkSpeed} m/s</td><td>chạy xen đi bộ</td></tr>
+        <tr><td>từ ${MODES.hike}%, hoặc ${MODES.mixed}–${MODES.hike}% với tốc độ dưới ${MODES.walkSpeed} m/s</td><td>đi bộ dốc có gậy (power hike)</td></tr>
+        <tr><td>đổ dốc; từ ${MODES.steepDown}% trở xuống</td><td>chạy xuống / xuống dốc gắt</td></tr></table>`,
       },
       {
-        id: 'sci-fatigue', h: '5. Mệt dần theo cây số và cách chia sức', more: '#model-and-outputs',
-        body: `<p>Dữ liệu GPS từ các giải ultra địa hình (Kerhervé 2015, 2016) cho thấy runner chậm dần tới khoảng 70–90% cung đường, rồi "nước rút" nhẹ ở đoạn cuối. Điều thú vị: tốc độ leo dốc giảm ít hơn chạy bằng và đổ dốc. Có lẽ vì lên dốc ai cũng đã đi chậm sẵn, còn chạy bằng và đổ dốc mới là lúc chân mỏi lộ rõ. App mô phỏng như sau:</p>
-        <div class="formula">mệt(x) = 1 + f · min(1, x / ${FATIGUE_PLATEAU}) · (lên dốc ? ${UPHILL_FATIGUE} : 1)</div>
-        <p><i>x</i> là phần cung đường đã đi (0–1). <i>f</i> là chiến lược chia sức: mặc định +10% (chậm dần, kiểu phổ biến nhất), 0 (đều), hoặc âm (negative split: nửa sau nhanh hơn, dành cho ai tự tin cuối giải vẫn còn "pin").</p>
-        <p><b>Kiểu VĐV.</b> Nếu bạn là "dê núi" leo khoẻ, phần chậm thêm khi lên dốc được giảm ${CLIMB_EFFORT_STEP * 100}%. Nếu muốn giữ sức ở dốc, nó tăng ${CLIMB_EFFORT_STEP * 100}%. Tổng thời gian vẫn đúng mục tiêu, các đoạn khác tự bù lại.</p>`,
+        id: 'sci-fatigue', h: '5. Mệt mỏi và chiến lược phân phối tốc độ', more: '#model-and-outputs',
+        body: `<p>Dữ liệu GPS từ các giải ultra địa hình (Kerhervé 2015, 2016) cho thấy tốc độ giảm dần tới khoảng 70–90% cung đường, sau đó tăng nhẹ ở đoạn cuối. Mức giảm tốc độ khi leo dốc nhỏ hơn so với đường bằng và đổ dốc. Mô hình:</p>
+        <div class="formula">mệt(x) = 1 + f · min(1, x / ${FATIGUE_PLATEAU}) · (leo dốc ? ${UPHILL_FATIGUE} : 1)</div>
+        <p><i>x</i> là tỉ lệ cung đường đã đi (0–1); <i>f</i> là chiến lược phân phối tốc độ: mặc định +10% (chậm dần), 0 (đều), hoặc giá trị âm (negative split, nửa sau nhanh hơn).</p>
+        <p><b>Kiểu VĐV.</b> Phần thời gian tăng thêm khi leo dốc (hệ số − 1) được nhân với 1 − ${CLIMB_EFFORT_STEP} với VĐV leo dốc tốt, hoặc 1 + ${CLIMB_EFFORT_STEP} với VĐV muốn tiết kiệm sức trên dốc. Tổng thời gian vẫn đúng mục tiêu; các đoạn còn lại được điều chỉnh tương ứng.</p>`,
         chart: 'fatigue',
       },
       {
-        id: 'sci-solve', h: '6. App chia thời gian cho vừa mục tiêu thế nào?', more: '#model-and-outputs',
-        body: `<p>Cung đường được cắt thành từng khúc 100 m, luôn cắt đúng tại CP. Mỗi khúc có một <b>trọng số</b> = chiều dài × hệ số dốc × độ mệt. Hiểu nôm na: "khúc này bằng bao nhiêu km đường bằng". Thời gian của khúc = trọng số × <i>p</i>, với <i>p</i> là pace đường bằng của bạn. Vì tổng thời gian tăng đều theo <i>p</i>, mục tiêu sub nào cũng chỉ có đúng một đáp án:</p>
-        <div class="formula">p = (mục tiêu − dừng ở CP − chặng đã khoá − đoạn giới hạn HR) / tổng trọng số còn lại</div>
-        <p><b>Khoá chặng.</b> Chặng nào bạn tự nhập thời gian thì app giữ y nguyên tới từng giây, phần thời gian còn lại chia cho các chặng khác. <b>Giới hạn nhịp tim.</b> Khúc nào tim vượt ngưỡng thì cho đi chậm lại đúng bằng tốc độ ở ngưỡng, rồi chia lại (lặp vài vòng tới khi ổn). Nếu không còn đủ thời gian cho phần còn lại, app nói thẳng: với ngưỡng tim này thì mục tiêu này chưa với tới.</p>
-        <p><b>km-effort</b> (ITRA) = km + D+/100, cách dân trail hay dùng để so độ khó giữa các giải. Ví dụ Prenn 52 km, +2 318 m ≈ 75 km-effort.</p>`,
+        id: 'sci-solve', h: '6. Giải bài toán thời gian', more: '#model-and-outputs',
+        body: `<p>Cung đường được chia thành các đoạn 100 m, luôn ngắt đúng tại CP. Mỗi đoạn có <b>trọng số</b> = chiều dài (km) × hệ số dốc × hệ số mệt, có thể hiểu là số km đường bằng tương đương. Thời gian của đoạn = trọng số × <i>p</i>, với <i>p</i> là pace quy đổi đường bằng. Vì tổng thời gian tuyến tính theo <i>p</i>, mỗi mục tiêu có đúng một nghiệm:</p>
+        <div class="formula">p = (mục tiêu − thời gian dừng − chặng đã khoá − đoạn giới hạn HR) / Σ trọng số còn lại</div>
+        <p><b>Khoá chặng.</b> Chặng có thời gian do VĐV nhập được giữ nguyên chính xác tới từng giây; thời gian còn lại được phân bổ cho các chặng khác. <b>Giới hạn nhịp tim.</b> Đoạn có nhịp tim ước tính vượt giới hạn được gán thời gian tương ứng với tốc độ tại giới hạn; bài toán được giải lại cho tới khi ổn định. Nếu không còn đủ thời gian cho các đoạn còn lại, App thông báo mục tiêu không khả thi với giới hạn này.</p>
+        <p><b>km-effort</b> (ITRA) = km + D+/100, dùng để so sánh độ khó giữa các cung đường. Ví dụ Prenn 52 km, +2&nbsp;318&nbsp;m tương đương khoảng 75 km-effort.</p>`,
       },
       {
-        id: 'sci-stops', h: '7. Dừng ở CP bao lâu là hợp lý?', more: '#model-and-outputs',
-        body: `<p>Ai chạy ultra cũng biết: ghé trạm nước khác hẳn trạm tiếp tế lớn có drop bag, và người đua thành tích khác người đi trải nghiệm. Vì vậy app không cho mọi CP dừng như nhau:</p>
-        <div class="formula">dừng = mức cơ bản (kiểu dừng, loại trạm) × (1 + ${STOP_LATE} × phần cung đường đã đi)</div>
+        id: 'sci-stops', h: '7. Thời gian dừng tại CP', more: '#model-and-outputs',
+        body: `<p>Thời gian dừng cố định ở mọi CP không phản ánh thực tế: trạm nước, trạm tiếp tế và trạm lớn có drop bag đòi hỏi thời gian rất khác nhau, và mỗi VĐV cũng có cách dừng khác nhau. Mô hình:</p>
+        <div class="formula">dừng = mức cơ bản (kiểu dừng, loại trạm) × (1 + ${STOP_LATE} × tỉ lệ cung đường đã đi)</div>
         <table class="sci-table"><tr><th>Kiểu dừng</th><th>trạm nước</th><th>tiếp tế</th><th>trạm lớn</th></tr>
-        ${Object.entries(STOP_PROFILES).map(([k, v]) => `<tr><td>${{ racer: 'đua thành tích', typical: 'phổ biến', relaxed: 'thong thả' }[k] || k}</td><td>${v.water}′</td><td>${v.aid}′</td><td>${v.major}′</td></tr>`).join('')}</table>
-        <p>Mức cơ bản theo hướng dẫn của các HLV: 2–4 phút ở trạm vừa, 5–10 phút ở trạm lớn có thay đồ. Càng về cuối càng dừng lâu hơn (+30%, ước lượng của app): ăn nhiều hơn, dán lại chân, đầu óc cũng chậm hơn. Mẹo nhỏ: mỗi phút "nán lại" ở CP, nhân với số CP, là bấy nhiêu phút về đích muộn hơn.</p>`,
+        ${Object.entries(STOP_PROFILES).map(([k, v]) => `<tr><td>${{ racer: 'thi đấu thành tích', typical: 'phổ biến', relaxed: 'thong thả' }[k] || k}</td><td>${v.water}′</td><td>${v.aid}′</td><td>${v.major}′</td></tr>`).join('')}</table>
+        <p>Các mức cơ bản dựa theo hướng dẫn huấn luyện: 2–4 phút tại trạm tiếp tế vừa, 5–10 phút tại trạm lớn có thay trang phục. Thời gian dừng tăng dần về cuối (+30%, giả định của mô hình) do nhu cầu ăn uống, xử lý chấn thương nhỏ và tốc độ ra quyết định giảm. Mỗi phút dừng thêm tại mỗi CP làm thời gian về đích tăng thêm bấy nhiêu phút nhân với số CP.</p>`,
         chart: 'stops',
       },
       {
-        id: 'sci-fuel', h: '8. Ăn uống: nạp đều, đừng đợi đói', more: '#model-and-outputs',
-        body: `<p>Mặc định mỗi giờ di chuyển: 60 g carb, 500 ml nước và 400 mg natri. Mỗi chặng, app tính sẵn bạn cần mang bao nhiêu tới CP kế tiếp. ISSN khuyên nước uống nên có trên 575 mg natri mỗi lít.</p>
-        <p>60–90 g carb/giờ là mức thường được khuyên, nhưng thực tế nhiều người chỉ "nuốt" được 20–60 g/giờ. Vì vậy hãy tập ăn trong các buổi chạy dài trước giải, đừng để tới ngày đua mới thử gel lần đầu. Nếu bạn nhập cân nặng, app còn ước tính tổng kcal đốt và phần carb bù được. Phần còn lại cơ thể phải lấy từ mỡ và glycogen dự trữ; hụt nhiều là dễ "đập tường".</p>`,
+        id: 'sci-fuel', h: '8. Dinh dưỡng và nước', more: '#model-and-outputs',
+        body: `<p>Giá trị mặc định cho mỗi giờ di chuyển: 60 g carbohydrate, 500 ml nước và 400 mg natri. Với mỗi chặng, App tính lượng cần mang theo tới CP kế tiếp. ISSN khuyến nghị nồng độ natri trên 575 mg mỗi lít dịch.</p>
+        <p>Mức 60–90 g carbohydrate/giờ thường được khuyến nghị, nhưng quan sát thực tế cho thấy nhiều VĐV chỉ hấp thu được 20–60 g/giờ. Vì vậy cần luyện tập hệ tiêu hoá trong các buổi chạy dài trước khi áp dụng mức cao. Khi có cân nặng, App ước tính tổng năng lượng tiêu hao (kcal) và tỉ lệ được bù bằng carbohydrate; phần còn lại cơ thể lấy từ mỡ và glycogen dự trữ.</p>`,
       },
       {
-        id: 'sci-hr', h: '9. Tim phổi của bạn nói gì? (sinh lý và nhịp tim)', more: '#heart-rate-and-runner-physiology',
-        body: `<p>Phần này chỉ chạy khi bạn nhập thể trạng. Ý tưởng: mỗi khúc đường cần bao nhiêu oxy, và với "động cơ" VO2max của bạn thì đó là bao nhiêu phần trăm sức.</p>
+        id: 'sci-hr', h: '9. Sinh lý và nhịp tim', more: '#heart-rate-and-runner-physiology',
+        body: `<p>Phần này chỉ áp dụng khi có hồ sơ VĐV. <b>Nhu cầu oxy</b> của mỗi đoạn ở tốc độ kế hoạch <i>v</i> (m/phút):</p>
         <div class="formula">VO2 = 3.5 + C<sub>trail</sub> · v · tải · hiệu quả(t) / 20.1 &nbsp;ml/kg/phút</div>
-        <p><i>v</i> là tốc độ theo kế hoạch (m/phút), 20.1 J ứng với 1 ml oxy, tải = (cân nặng + balo) / cân nặng. Balo 2.5 kg với người 62 kg là nặng thêm 4% mỗi bước. C<sub>trail</sub> là đường cong Minetti cộng hai điều chỉnh cho đường mòn. Một là đổ dốc kỹ thuật phải phanh nên vẫn tốn sức (tối thiểu ${TERRAIN.smooth.floor} / ${TERRAIN.mixed.floor} / ${TERRAIN.technical.floor} lần đường bằng). Hai là mặt đường gồ ghề tốn hơn máy chạy (×${TERRAIN.smooth.mult} / ×${TERRAIN.mixed.mult} / ×${TERRAIN.technical.mult}). Chạy lâu thì "máy" cũng kém hiệu quả dần: +${ECON_DRIFT * 100}% sau ${DRIFT_MIN / 60} giờ (Zanini 2025 đo được mức giảm 5.8% sau 120 phút).</p>
+        <p>20.1 J tương ứng 1 ml O2; tải = (cân nặng + balo) / cân nặng. C<sub>trail</sub> là hàm Minetti với hai hiệu chỉnh cho đường mòn: giá trị tối thiểu khi đổ dốc (hãm tốc trên địa hình kỹ thuật vẫn tiêu hao năng lượng: ${TERRAIN.smooth.floor} / ${TERRAIN.mixed.floor} / ${TERRAIN.technical.floor} lần đường bằng) và hệ số địa hình (${TERRAIN.smooth.mult} / ${TERRAIN.mixed.mult} / ${TERRAIN.technical.mult}). Hiệu quả chạy (running economy) giảm dần: +${ECON_DRIFT * 100}% chi phí sau ${DRIFT_MIN / 60} giờ (Zanini 2025 ghi nhận mức suy giảm 5.8% sau 120 phút).</p>
         <div class="formula">%VO2R = (VO2 − 3.5) / (VO2max − 3.5) &nbsp;&nbsp; HR = HR<sub>nghỉ</sub> + (%VO2R + trôi) · (HR<sub>max</sub> − HR<sub>nghỉ</sub>)</div>
-        <p>Phần trăm dự trữ nhịp tim gần bằng phần trăm dự trữ oxy (Swain & Leutholtz 1997), nên app đổi được ra nhịp tim. Chạy lâu thì tim còn tăng dần dù pace không đổi (cardiac drift, Wynne). App cộng dần tới +${DRIFT_MAX * 100}% HRR sau ${DRIFT_MIN / 60} giờ. Đó là lý do cuối giải bạn thấy tim cao hơn ở cùng tốc độ.</p>
-        <p><b>Thiếu số liệu thì ước.</b> HR max = 208 − 0.7 × tuổi (Tanaka 2001). VO2max lấy từ thành tích gần đây theo bảng VDOT của Daniels, hoặc 15.3 × HRmax / HRnghỉ (Uth 2004, khá thô).</p>
-        <p><b>Giải càng dài, bạn càng phải chạy "nhẹ tim".</b> Nhịp tim trung bình ở các giải trail 25 / 50 / 80 / 160 km lần lượt là 164 / 150 / 138 / 119 bpm (2.5 / 6.3 / 11.6 / 25 giờ). <b>Mục tiêu hợp sức</b> chính là thời gian T mà mức nỗ lực kế hoạch cần đúng bằng mức người ta giữ nổi trong T giờ. Kế hoạch đòi cao hơn thì mục tiêu đang tham vọng; thấp hơn thì bạn còn dư sức nhắm nhanh hơn.</p>`,
+        <p>Phần trăm dự trữ nhịp tim (%HRR) tương đương phần trăm dự trữ oxy (%VO2R) (Swain & Leutholtz 1997). Khi vận động kéo dài, %HRR tăng nhanh hơn %VO2R (hiện tượng trôi tim, Wynne); mô hình cộng dần tới +${DRIFT_MAX * 100}% HRR sau ${DRIFT_MIN / 60} giờ.</p>
+        <p><b>Ước tính khi thiếu dữ liệu.</b> HR max = 208 − 0.7 × tuổi (Tanaka 2001). VO2max được ước tính từ thành tích gần đây theo VDOT của Daniels, hoặc bằng 15.3 × HRmax / HRnghỉ (Uth 2004, độ chính xác thấp).</p>
+        <p><b>Cường độ duy trì được</b> giảm theo thời gian thi đấu: nhịp tim trung bình tại các giải trail 25 / 50 / 80 / 160 km lần lượt là 164 / 150 / 138 / 119 bpm (2.5 / 6.3 / 11.6 / 25 giờ). <b>Thời gian phù hợp thể lực</b> là giá trị T mà tại đó cường độ trung bình kế hoạch yêu cầu bằng cường độ duy trì được trong T giờ.</p>`,
         chart: 'sustain',
       },
       {
-        id: 'sci-env', h: '10. Trời sáng, trời tối và thời tiết', more: '#compared-with-coros-pace-strategy',
-        body: `<p><b>Giờ mặt trời.</b> App dùng phương trình của NOAA để tính lúc trời hửng sáng, mặt trời mọc, mặt trời lặn và lúc tối hẳn (mặt trời 6° dưới đường chân trời) theo toạ độ điểm xuất phát và ngày đua. Đoạn nào bạn chạy trước lúc trời sáng hoặc sau lúc tối thì nhớ bật đèn đầu; app ghi luôn lên thẻ bỏ túi. Múi giờ mặc định đoán từ kinh độ (Việt Nam là UTC+7).</p>
-        <p><b>Thời tiết.</b> Lấy từ Open-Meteo, đúng giờ bạn dự kiến tới từng CP. Giải trong 16 ngày tới thì dùng dự báo; ngày đã qua dùng số liệu thực; xa hơn nữa lấy cùng ngày năm trước để tham khảo. App nhắc khi cảm giác nóng từ 26 °C (uống thêm, bổ sung muối), lạnh từ 10 °C trở xuống (áo gió, giữ ấm), và khả năng mưa từ 40% (đường trơn, đổ dốc chậm lại).</p>`,
+        id: 'sci-env', h: '10. Ánh sáng và thời tiết', more: '#compared-with-coros-pace-strategy',
+        body: `<p><b>Thời gian mặt trời.</b> Các phương trình của NOAA cho phép tính thời điểm bình minh, mặt trời mọc, mặt trời lặn và hoàng hôn dân sự (mặt trời ở 6° dưới đường chân trời) theo toạ độ xuất phát và ngày thi đấu. Các đoạn trước bình minh hoặc sau hoàng hôn cần đèn đầu; thông tin này được ghi trên thẻ bỏ túi. Múi giờ mặc định được ước tính từ kinh độ (Việt Nam: UTC+7).</p>
+        <p><b>Thời tiết.</b> Dữ liệu Open-Meteo tại thời điểm dự kiến tới mỗi CP. Trong vòng 16 ngày: số liệu dự báo; ngày đã qua: số liệu ghi nhận; xa hơn: cùng ngày năm trước để tham khảo. Khuyến nghị được đưa ra khi nhiệt độ cảm nhận từ 26 °C (nóng), từ 10 °C trở xuống (lạnh), hoặc xác suất mưa từ 40%.</p>`,
       },
       {
-        id: 'sci-raceday', h: '11. Ngày đua: đang chạy mà lệch kế hoạch thì sao?', more: '#compared-with-coros-pace-strategy',
-        body: `<p>Tới CP nào, bạn nhập giờ thực tế. App so thời gian di chuyển thật với kế hoạch (không tính lúc dừng):</p>
-        <div class="formula">tỉ lệ = (giờ thực tế − dừng trước đó) / (giờ kế hoạch − dừng trước đó)</div>
-        <p>Ví dụ bạn đang chậm hơn 8%: app giả định bạn tiếp tục chậm như vậy, nhân các chặng còn lại với tỉ lệ này, cộng thời gian dừng CP, rồi cho bạn giờ tới mới, còn dư bao nhiêu so với COT và giờ về đích dự kiến. Biết sớm để kịp chỉnh: ăn thêm, đi chậm lại ở dốc, hay chấp nhận một mục tiêu mới.</p>`,
+        id: 'sci-raceday', h: '11. Ngày thi đấu: tính lại theo thực tế', more: '#compared-with-coros-pace-strategy',
+        body: `<p>Khi VĐV nhập thời điểm thực tế tới một CP, App so sánh thời gian di chuyển thực tế với kế hoạch (không tính thời gian dừng):</p>
+        <div class="formula">tỉ lệ = (thực tế − thời gian dừng trước đó) / (kế hoạch − thời gian dừng trước đó)</div>
+        <p>Các chặng còn lại được nhân với tỉ lệ này (giả định VĐV duy trì xu hướng hiện tại), cộng thời gian dừng đã lên kế hoạch, cho ra thời điểm tới mới, khoảng dư so với COT và thời gian về đích dự kiến.</p>`,
       },
       {
-        id: 'sci-limits', h: '12. Những điều mô hình chưa biết',
-        body: `<ul><li>Công thức là trung bình của nhiều người, không phải kết quả đo của riêng bạn trong phòng lab. HR max theo tuổi có thể lệch khoảng ±10 bpm; nếu bạn biết HR max thật thì nhập vào, chính xác hơn rất nhiều.</li><li>Độ cao GPS luôn có sai số. Làm mượt và DEM giúp nhiều nhưng không hết.</li><li>Độ khó kỹ thuật chỉ có một mức (dễ / trung bình / kỹ thuật) cho cả cung đường, trong khi thực tế có đoạn đường đất êm, có đoạn đá tảng.</li><li>Nắng nóng, độ cao, thiếu ngủ, chấn thương hay kẹt đường ở đoạn single track chưa được tính.</li><li>Kế hoạch là để chuẩn bị, không phải lời tiên tri. Ngày đua, hãy lắng nghe cơ thể và chạy theo cảm nhận.</li></ul>`,
+        id: 'sci-limits', h: '12. Giới hạn của mô hình',
+        body: `<ul><li>Các công thức dựa trên số liệu trung bình của quần thể, không thay thế được kết quả đo riêng của từng VĐV. HR max ước tính theo tuổi có sai số khoảng ±10 bpm; nên nhập HR max đo được nếu có.</li><li>Độ cao GPS luôn có sai số; làm mượt và DEM giảm được nhưng không loại bỏ hoàn toàn.</li><li>Độ khó kỹ thuật chỉ được mô tả bằng một mức (dễ / trung bình / kỹ thuật) cho toàn bộ cung đường.</li><li>Nắng nóng, độ cao, thiếu ngủ, chấn thương và ùn tắc tại đoạn single track chưa được mô hình hoá.</li><li>Kế hoạch là công cụ chuẩn bị, không phải dự đoán chắc chắn; cần điều chỉnh theo kinh nghiệm và cảm nhận trong ngày thi đấu.</li></ul>`,
       },
     ],
   },
@@ -321,7 +321,7 @@ export function renderScience(lang = 'vi') {
       const mode = g >= MODES.hike || (g >= MODES.mixed && slow) ? (lang === 'en' ? 'power-hike' : 'đi bộ dốc') : g >= MODES.mixed ? (lang === 'en' ? 'run/hike' : 'chạy/đi bộ')
         : g <= MODES.steepDown ? (lang === 'en' ? 'steep descent' : 'xuống dốc gắt') : g < 0 ? (lang === 'en' ? 'descent' : 'chạy xuống') : (lang === 'en' ? 'run' : 'chạy');
       $('sciGradeV').textContent = `${g}%`;
-      $('sciGradeOut').innerHTML = `C = <b>${minettiCost(i).toFixed(2)}</b> J/kg/m · ${lang === 'en' ? 'factor' : 'hệ số'} <b>${f.toFixed(2)}×</b>${f === TECHNICALITY.mixed && g < 0 ? (lang === 'en' ? ' (descent floor)' : ' (sàn xuống dốc)') : ''} · ${L.tryPace}: <b>${fmtPace(flat * f)}/km</b> · ${mode}`;
+      $('sciGradeOut').innerHTML = `C = <b>${minettiCost(i).toFixed(2)}</b> J/kg/m · ${lang === 'en' ? 'factor' : 'hệ số'} <b>${f.toFixed(2)}×</b>${f === TECHNICALITY.mixed && g < 0 ? (lang === 'en' ? ' (descent floor)' : ' (giá trị tối thiểu khi đổ dốc)') : ''} · ${L.tryPace}: <b>${fmtPace(flat * f)}/km</b> · ${mode}`;
     };
     slider.addEventListener('input', upd); upd();
   }
