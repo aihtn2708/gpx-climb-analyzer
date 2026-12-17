@@ -10,6 +10,12 @@ import { ProfileChart } from './ui/profile-chart.js';
 import { MapView } from './ui/map-view.js';
 import { PosterPanel } from './ui/poster-panel.js';
 import { StrategyPanel } from './ui/strategy-panel.js';
+import { renderScience } from './ui/science.js';
+
+renderScience(document.documentElement.lang === 'en' ? 'en' : 'vi');
+document.getElementById('scienceLink').addEventListener('click', () => {
+  const s = document.getElementById('science'); s.querySelectorAll('details').forEach((d, k) => { if (k < 3) d.open = true; });
+});
 
 const SAMPLE_URL = 'samples/55km-prenn-trail-summit-2026.gpx';
 const DEM_LABEL = 'Lấy độ cao từ DEM (Open-Meteo)';

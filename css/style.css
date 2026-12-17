@@ -120,7 +120,8 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px
 .st-summary { margin-bottom: 12px; }
 #stChart { width: 100%; height: 300px; display: block; cursor: crosshair; }
 .st-legend { margin: 6px 0 14px; }
-.st-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.st-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.st-grid > * { min-width: 0; }
 .advice { columns: 2 420px; column-gap: 28px; display: block; }
 .advice li { break-inside: avoid; margin-bottom: 8px; }
 .st-grid h3, .strategy-panel h3 { font: 700 17px var(--cond); margin: 6px 0 8px; letter-spacing: .02em; }
@@ -137,7 +138,8 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px
 .modebar i { display: block; height: 100%; }
 .st-splits { margin-top: 12px; }
 .st-splits summary { cursor: pointer; font: 700 16px var(--cond); }
-@media (max-width: 900px) { .st-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .st-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .advice { columns: 1; } }
 
 #stLegs input.leg-time { width: 56px; }
 #stLegs tr.locked td:nth-child(4) input { border-color: var(--accent); color: var(--accent); }
@@ -179,3 +181,39 @@ details.runner .strategy-form { margin-top: 10px; }
 #stSummary .card.has-ex { cursor: help; position: relative; }
 #stSummary .card.has-ex::after { content: 'ⓘ'; position: absolute; top: 6px; right: 8px; font-size: 12px; color: var(--muted); }
 #stSummary .card.has-ex:hover, #stSummary .card.has-ex:focus { border-color: var(--accent); outline: none; }
+
+/* science section */
+.science { margin-top: 18px; }
+.sci-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sci-head h2 { margin: 0; }
+.sci-lang button { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 10px; cursor: pointer; font: 700 13px var(--cond); }
+.sci-lang button:first-child { border-radius: 6px 0 0 6px; } .sci-lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.sci-lang button.on { color: #111; background: var(--accent); border-color: var(--accent); }
+.sci-lead { max-width: 900px; color: #cfd6d0; }
+.sci-toc { font-size: 13px; line-height: 1.8; margin: 6px 0 12px; color: var(--muted); }
+.sci-toc a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.sci-toc a:hover { text-decoration: underline; }
+.sci-sec { border-top: 1px solid var(--line); padding: 8px 0; scroll-margin-top: 90px; }
+.sci-sec summary { cursor: pointer; font: 700 19px var(--cond); padding: 4px 0; }
+.sci-sec summary::marker { color: var(--accent); }
+.sci-body { display: grid; gap: 18px; padding: 4px 0 8px; }
+.sci-body.with-chart { grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr); align-items: start; }
+@media (max-width: 900px) { .sci-body.with-chart { grid-template-columns: minmax(0, 1fr); } }
+.sci-body > * { min-width: 0; }
+.sci-text p, .sci-text li { line-height: 1.55; color: #d8ded9; max-width: 760px; }
+.sci-text ol.flow { padding-left: 20px; } .sci-text ol.flow li { margin: 4px 0; }
+.formula { font: 15px/1.5 "Cambria Math", "STIX Two Math", Georgia, serif; background: #0d100e; border-left: 3px solid var(--accent);
+  padding: 8px 12px; margin: 10px 0; border-radius: 4px; overflow-x: auto; white-space: nowrap; color: #f1f4f1; }
+.sci-table { border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.sci-table th, .sci-table td { border-bottom: 1px solid var(--line); padding: 5px 12px 5px 0; text-align: left; }
+.sci-table th { color: var(--muted); font-weight: 600; }
+.science figure { margin: 0; background: #0d100e; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.sci-chart { width: 100%; height: auto; display: block; }
+.sci-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; padding: 6px 0 10px; }
+.sci-try input[type=range] { width: 220px; accent-color: var(--accent); vertical-align: middle; }
+
+.sci-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #cfd6d0; padding: 4px 4px 0; }
+.sci-legend i { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; }
+.sci-try-l { color: var(--muted); }
+#sciGradeV { min-width: 36px; color: var(--accent); }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
