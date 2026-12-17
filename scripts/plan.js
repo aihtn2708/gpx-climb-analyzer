@@ -3,13 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseGPX, analyze, planRace, parseDuration, fmtDuration, fmtPace, planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toRaceCardHTML, CARD_SIZES, projectFromCheckpoint, elapsedFromClock, FINISH_KEY, improvementPlan } from '../src/core/index.js';
+import { parseGPX, analyze, planRace, parseDuration, fmtDuration, fmtPace, planRecord, exportPlan, EXPORT_FORMATS, planFileStem, toRaceCardHTML, CARD_SIZES, projectFromCheckpoint, elapsedFromClock, FINISH_KEY, improvementPlan, parseRaceTime } from '../src/core/index.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i > -1 ? args[i + 1] : def; };
 const file = args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--'))) || 'samples/55km-prenn-trail-summit-2026.gpx';
 const target = opt('target');
-if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--climb -1|0|1] [--date YYYY-MM-DD] [--utc 7] [--lock "CP C2=1:10"] [--checkin "CP C2=08:40"] [--weight 62 --pack 2.5 --sex f|m --age 35 --hrrest 52 --hrmax 186 --vo2max 50 --recent 21.1=1:50 --hrcap auto|150 --weeks 12] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
+if (!target) { console.error('Usage: npm run plan -- [course.gpx] --target 9:00 [--start 05:00] [--stops racer|typical|relaxed] [--stop <min, fixed>] [--limit 18:00] [--fatigue 10] [--tech smooth|mixed|technical] [--climb -1|0|1] [--date YYYY-MM-DD] [--utc 7] [--lock "CP C2=1:10"] [--checkin "CP C2=08:40"] [--weight 62 --pack 2.5 --sex f|m --age 35 --hrrest 52 --hrmax 186 --vo2max 50 --recent 10=48:00 [--recent-type trail --recent-dplus 1500] --hrcap auto|150 --weeks 12] [--lang vi|en] [--format json|csv|md|gpx|html|card] [--card a6|a7|a4fold] [--gel 25] [--out file|-]'); process.exit(1); }
 
 const gpx = parseGPX(fs.readFileSync(file, 'utf8'));
 const r = analyze(gpx);
@@ -21,7 +21,11 @@ const p = planRace(r, {
   runner: (opt('weight') || opt('vo2max') || opt('recent') || opt('hrrest') || opt('age')) ? {
     weightKg: +opt('weight', 0) || null, packKg: +opt('pack', 2.5), age: +opt('age', 0) || null, sex: opt('sex', null),
     hrRest: +opt('hrrest', 0) || null, hrMax: +opt('hrmax', 0) || null, vo2max: +opt('vo2max', 0) || null,
-    recent: opt('recent') ? (([km, t]) => ({ km: /^hm$/i.test(km) ? 21.0975 : /^m$/i.test(km) ? 42.195 : +km, sec: parseDuration(t) }))(opt('recent').split('=')) : null,
+    // --recent 10=48:00 | hm=1:50 | 30=4:30:00 --recent-type trail --recent-dplus 1500
+    recent: opt('recent') ? (([km, t]) => {
+      const d = /^hm$/i.test(km) ? 21.0975 : /^m$/i.test(km) ? 42.195 : +km, type = opt('recent-type', 'road');
+      return { type, km: d, dplus: +opt('recent-dplus', 0), sec: parseRaceTime(t, d, type) };
+    })(opt('recent').split('=')) : null,
   } : null,
   hrCap: opt('hrcap') ? (opt('hrcap') === 'auto' ? 'auto' : +opt('hrcap')) : null,
   climbEffort: +opt('climb', 0), date: opt('date', null), utcOffset: opt('utc') != null ? +opt('utc') : null,

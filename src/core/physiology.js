@@ -17,6 +17,11 @@
  * Pure: no DOM, no network.
  */
 import { minettiCost } from './strategy.js';
+import { vo2FromReference, VO2_LIMITS } from './reference.js';
+
+/** analyze + predictFinish, registered by strategy.js (needed to calibrate trail results; avoids an import cycle). */
+let REF_DEPS = null;
+export const registerReferenceDeps = (deps) => { REF_DEPS = deps; };
 
 export const RUNNER_DEFAULTS = Object.freeze({
   weightKg: null,   // body mass
@@ -26,7 +31,7 @@ export const RUNNER_DEFAULTS = Object.freeze({
   hrRest: null,     // bpm, morning resting HR
   hrMax: null,      // bpm, measured if you have it
   vo2max: null,     // ml/kg/min, e.g. from your watch
-  recent: null,     // { km, sec } a recent all-out race (road or flat trail) → VO2max (Daniels VDOT)
+  recent: null,     // { type: 'road'|'trail', km, sec, dplus } one recent all-out race → VO2max (see reference.js)
 });
 
 export const O2_J_PER_ML = 20.1;
@@ -90,10 +95,21 @@ export function resolveRunner(input) {
     if (out.sex === 'f') { out.hrMax = Math.round(206 - 0.88 * out.age); out.hrMaxSource = 'age-f'; }  // Gulati 2010, women
     else { out.hrMax = Math.round(208 - 0.7 * out.age); out.hrMaxSource = 'age'; }                       // Tanaka 2001
   }
+  if (out.vo2max && (out.vo2max < VO2_LIMITS[0] || out.vo2max > VO2_LIMITS[1])) { out.vo2Error = 'given'; out.vo2max = null; }
   out.vo2Source = out.vo2max ? 'given' : null;
   const rc = r.recent && num(r.recent.km) && num(r.recent.sec) ? r.recent : null;
-  if (!out.vo2max && rc) { out.vo2max = danielsVdot(rc.km * 1000, rc.sec); out.vo2Source = 'race'; out.recent = { km: +rc.km, sec: +rc.sec }; }
-  if (!out.vo2max && out.hrMax && out.hrRest) { out.vo2max = 15.3 * out.hrMax / out.hrRest; out.vo2Source = 'hr'; }  // Uth 2004
+  if (!out.vo2max && rc) {
+    const ref = { type: rc.type === 'trail' ? 'trail' : 'road', km: +rc.km, sec: +rc.sec, dplus: +rc.dplus || 0 };
+    const res = vo2FromReference(ref, REF_DEPS, { weightKg: out.weightKg, packKg: out.packKg });
+    if (res.vo2max) { out.vo2max = res.vo2max; out.vo2Source = ref.type === 'trail' ? 'trail' : 'race'; out.recent = ref; }
+    else out.recentError = res.error;                 // unreadable or implausible: not used, and said so
+  }
+  if (!out.vo2max && !out.recentError && out.hrMax && out.hrRest) {   // Uth 2004: rough; never replaces a bad race entry
+    const v = 15.3 * out.hrMax / out.hrRest;
+    if (v >= VO2_LIMITS[0] && v <= VO2_LIMITS[1]) { out.vo2max = v; out.vo2Source = 'hr'; }
+  }
+  // how much to trust the estimate: drives the ± range of the recommended time
+  out.confidence = { given: 'medium', race: 'high', trail: 'high', hr: 'low' }[out.vo2Source] || null;
   out.load = out.weightKg ? (out.weightKg + out.packKg) / out.weightKg : 1;
   out.hasHR = !!(out.hrMax && out.hrRest && out.hrMax > out.hrRest);
   out.hasFitness = !!out.vo2max;

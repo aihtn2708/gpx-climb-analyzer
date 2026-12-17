@@ -86,6 +86,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `analyze.js` | Runs the pipeline and assembles the result | `analyze`, `DEFAULT_OPTIONS` |
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `projectFromCheckpoint`, `parseDuration`, `fmtPace`, `fmtClock` |
 | `daylight.js` | Sunrise / sunset / civil twilight (NOAA equations) and the dark parts of a plan | `sunTimes`, `darkSections`, `guessUtcOffset` |
+| `reference.js` | Reference race → VO2max: distance-aware time parsing, plausibility checks, road VDOT, trail calibration on a synthetic course | `parseRaceTime`, `checkReference`, `vo2FromReference`, `syntheticCourse` |
 | `improve.js` | Target faster than the fitness estimate → value of each lever, VO2max still needed, feasibility, phased training plan | `improvementPlan`, `trainingPhases`, `weeksUntil` |
 | `physiology.js` | Runner profile → %VO2 reserve and estimated HR per section, zones, energy, fitness-based finish, HR cap | `resolveRunner`, `physiologyForPlan`, `sustainableIntensity`, `danielsVdot` |
 | `weather.js` | Weather at each station's planned time from Open-Meteo (forecast, recorded or last year) | `fetchLegWeather`, `weatherSource`, `weatherSummary` |
@@ -356,6 +357,15 @@ The strategy panel now runs in three steps: **1 · runner profile**, **2 · reco
 
 **Recommended time first.** With a VO2max or a recent race, the app computes the finish time your fitness supports *before* you set a target (see Heart rate and runner physiology), with a range for ±3% of HR reserve held. With no target typed, the plan uses it, rounded up to 5 min. "Use as target" fills it in.
 
+**Reference race (thành tích tham khảo).** The recommendation is only as good as this input, so it has a fixed structure: race type (road / trail), distance (5 km, 10 km, half, marathon or custom), D+ for trail, and time. A check line under it shows how it was read, e.g. *✓ 10 km · 0:48:00 · 4:48/km → VO2max 42.0*, or what is wrong with it.
+
+- **Time parsing is distance-aware.** `48:00` for 10 km is 48 minutes; `1:50` for a half is 1 h 50; `h:mm:ss` is never ambiguous; `1h50`, `48p`, `48m` and `1 giờ 50 phút` also work. The earlier free-text field read `10k 48:00` as 48 hours, which gave a negative VO2max and absurd recommendations. Saved profiles in the old format are migrated with the new parser.
+- **Plausibility checks.** Pace must be within 2:30–15:00/km on road and 3:00–40:00/km on trail, and VO2max within 20–85. A rejected result is flagged and never replaced silently.
+- **Road** results use Daniels' VDOT. **Trail** results are calibrated with this model: a synthetic course with the same km and D+ is built (climbs of ~400 m, 35% up / 35% down / 30% flat, a CP every ~10 km), and VO2max is solved so the predicted finish on it equals the race time. Check: a 52 km / +2300 m race in 9:08 gives 9:17 on Prenn (52 km / +2318 m); a 1:50 road half gives 9:09.
+- **No recommendation from heart rate alone.** The Uth estimate (15.3 × HRmax / HRrest) is still used for HR zones, but not for the recommended time. For a runner with HRmax 184 and resting HR 52 it says VO2max 54, which would predict Prenn in about 6:15.
+
+CLI: `--recent 10=48:00`, `--recent hm=1:50`, `--recent 30=4:30:00 --recent-type trail --recent-dplus 1500`.
+
 **Sex and height.** Sex (optional) changes only the age-based HRmax: women get Gulati (2010), 206 − 0.88 × age; men and unspecified get Tanaka. Sex does not change the recommended time, because VO2max or a race result already describes the runner. Height is not asked for: energy cost in the model is per kg of body mass, so height would change no output.
 
 **Improvement plan** (shown when the target is ≥ 2% faster than recommended). Each factor is applied in turn and re-computed with the same model:
@@ -449,6 +459,7 @@ src/
     strategy.js            SUB target → race plan (grade-adjusted pacing) + advice
     daylight.js            sun times, headlamp sections
     physiology.js          runner profile → intensity, HR, zones, energy, fitness estimate
+    reference.js           reference race → VO2max (road VDOT, trail calibration)
     improve.js             improvement plan: levers, VO2max needed, feasibility, training phases
     weather.js             Open-Meteo weather per station
     plan-export.js         race plan → JSON · CSV · Markdown · watch GPX · HTML/PDF report

@@ -124,7 +124,19 @@
             <label>HR nghỉ (bpm)<input type="number" id="rnHrRest" min="30" max="110" step="1" placeholder="52"></label>
             <label>HR max (bpm)<input type="number" id="rnHrMax" min="120" max="230" step="1" placeholder="trống = theo tuổi"></label>
             <label>VO2max<input type="number" id="rnVo2" min="20" max="90" step="0.5" placeholder="từ đồng hồ"></label>
-            <label>Thành tích gần đây<input type="text" id="rnRecent" placeholder="21.1 1:50 · 10k 48:00 · M 3:55" autocomplete="off"></label>
+            <fieldset class="ref-set">
+              <legend>Thành tích tham khảo · Reference race <span class="hint">(một giải gần đây, chạy hết sức: cơ sở để gợi ý thời gian)</span></legend>
+              <label>Loại giải
+                <select id="rnRefType"><option value="">Không có</option><option value="road">Đường nhựa (road)</option><option value="trail">Trail</option></select>
+              </label>
+              <label id="rnRefDistWrap">Cự ly
+                <select id="rnRefDist"><option value="5">5 km</option><option value="10">10 km</option><option value="21.0975" selected>Half marathon (21.1 km)</option><option value="42.195">Marathon (42.2 km)</option><option value="custom">Khác…</option></select>
+              </label>
+              <label id="rnRefKmWrap" hidden>Cự ly (km)<input type="number" id="rnRefKm" min="1" max="250" step="0.1" placeholder="30"></label>
+              <label id="rnRefDplusWrap" hidden>Tổng leo D+ (m)<input type="number" id="rnRefDplus" min="0" max="15000" step="10" placeholder="1500"></label>
+              <label>Thời gian (h:mm:ss)<input type="text" id="rnRefTime" placeholder="1:50:00" inputmode="numeric" autocomplete="off"></label>
+              <div id="rnRefOut" class="ref-out"></div>
+            </fieldset>
             <label>Giới hạn HR trên dốc
               <select id="rnCap">
                 <option value="">Không</option>

@@ -16,8 +16,9 @@
 import { indexAtKm } from './profile.js';
 import { sunTimes, guessUtcOffset, darkSections, fmtMinutes } from './daylight.js';
 import { weatherSummary } from './weather.js';
+import { analyze as analyzeCourse } from './analyze.js';
 import {
-  resolveRunner, physiologyForPlan, autoCap, vo2At, speedForVo2, intensityForHr, sustainableIntensity, REST_VO2,
+  registerReferenceDeps, resolveRunner, physiologyForPlan, autoCap, vo2At, speedForVo2, intensityForHr, sustainableIntensity, REST_VO2,
 } from './physiology.js';
 
 // ------------------------------------------------------------------ options
@@ -448,10 +449,11 @@ export function predictFinish(analysis, options) {
   const shift = options.holdShift || 0;   // ± what runners hold, for an uncertainty range
   const gap = (T) => {
     const p = planRace(analysis, { ...base, targetSec: T });
+    if (!p.physio || !Number.isFinite(p.physio.meanIntensity)) throw new Error('no fitness');
     return p.physio.meanIntensity - (sustainableIntensity(T / 60) + shift);
   };
   let lo = 1800, hi = 96 * 3600;
-  try { if (gap(lo) < 0) return lo; if (gap(hi) > 0) return null; } catch { return null; }
+  try { if (gap(lo) < 0) return null; if (gap(hi) > 0) return null; } catch { return null; }   // outside 0.5–96 h: no answer
   for (let k = 0; k < 13; k++) {   // 96 h / 0.5 h range → ±0.1 % after 13 halvings
     const mid = Math.sqrt(lo * hi);
     let g; try { g = gap(mid); } catch { lo = mid; continue; }
@@ -530,7 +532,7 @@ const T = {
     fitHard: ' → mục tiêu hiện tại khá tham vọng',
     fitEasy: ' → bạn có thể đặt mục tiêu nhanh hơn',
     fitOk: ' → mục tiêu sát với thể lực',
-    src: { given: 'bạn nhập', race: 'từ thành tích gần đây', hr: 'ước từ HR max/HR nghỉ, kém chính xác' },
+    src: { given: 'bạn nhập', trail: 'từ thành tích trail', race: 'từ thành tích gần đây', hr: 'ước từ HR max/HR nghỉ, kém chính xác' },
     hrCap: (p) => `Giới hạn nhịp tim ${p.cap} bpm (${p.zone}): ${p.km} km có HR dự kiến vượt mức này đã được làm chậm lại (chủ yếu các dốc) và bù lại ở đoạn dễ. Trên dốc, khi HR chạm ${p.cap}: đi bộ chậm lại, bước ngắn.`,
     hrCapNone: (p) => `Giới hạn nhịp tim ${p.cap} bpm (${p.zone}): kế hoạch không có đoạn nào vượt mức này.`,
     hrCapOver: (p) => `Không thể giữ HR ≤ ${p.cap} bpm mà vẫn về đích ${p.target}: kế hoạch đang bỏ qua giới hạn. Hãy nới giới hạn hoặc đặt mục tiêu chậm hơn (thể lực ước tính ${p.pred}).`,
@@ -569,7 +571,7 @@ const T = {
     fitHard: ' → the target is ambitious',
     fitEasy: ' → you could aim faster',
     fitOk: ' → the target matches your fitness',
-    src: { given: 'your input', race: 'from your recent race', hr: 'estimated from max/resting HR, rough' },
+    src: { given: 'your input', trail: 'from your trail race', race: 'from your recent race', hr: 'estimated from max/resting HR, rough' },
     hrCap: (p) => `Heart-rate cap ${p.cap} bpm (${p.zone}): ${p.km} km where the estimated HR would pass it are slowed (mostly climbs) and the time is made up on easier ground. On climbs, when HR reaches ${p.cap}: hike slower, shorter steps.`,
     hrCapNone: (p) => `Heart-rate cap ${p.cap} bpm (${p.zone}): no part of the plan goes above it.`,
     hrCapOver: (p) => `You can't stay at or under ${p.cap} bpm and still finish in ${p.target}, so the plan ignores the cap. Raise the cap or set a slower target (your fitness suggests ${p.pred}).`,
@@ -711,3 +713,6 @@ export function adviseRace(analysis, plan) {
 
   return out.sort((a, b) => a.priority - b.priority);
 }
+
+// trail reference results are calibrated with this model (see reference.js)
+registerReferenceDeps({ analyze: analyzeCourse, predictFinish });

@@ -14,12 +14,14 @@ const T = {
     step2: 'Thời gian gợi ý theo thể lực',
     rec: (p) => `Với thể lực hiện tại, cung đường này phù hợp với thời gian khoảng <b class="big">${p.sec}</b> <span class="range">(dao động ${p.lo}–${p.hi})</span>.`,
     basis: (p) => `Dựa trên VO2max ${p.vo2} (${p.src}), cung đường ${p.km} km / +${p.up} m, kiểu dừng ${p.stop}.`,
-    src: { given: 'bạn nhập', race: 'từ thành tích gần đây', hr: 'ước từ HR max / HR nghỉ, độ chính xác thấp' },
+    src: { given: 'bạn nhập', trail: 'từ thành tích trail, hiệu chỉnh bằng mô hình', race: 'từ thành tích đường nhựa (Daniels VDOT)', hr: 'ước từ HR max / HR nghỉ, độ chính xác thấp' },
     use: (t) => `Dùng ${t} làm mục tiêu`, using: 'Mục tiêu đang dùng thời gian gợi ý.',
     faster: (p) => `Mục tiêu ${p.t} nhanh hơn gợi ý ${p.g}: xem kế hoạch cải thiện bên dưới.`,
     slower: (p) => `Mục tiêu ${p.t} chậm hơn gợi ý ${p.g}: mục tiêu an toàn, còn dư sức.`,
     close: (p) => `Mục tiêu ${p.t} sát với thể lực hiện tại.`,
-    none: 'Nhập VO2max hoặc một thành tích gần đây ở bước 1 để App gợi ý thời gian phù hợp với thể lực. Hiện mục tiêu mặc định được ước theo pace đường bằng 8:00/km.',
+    none: 'Nhập thành tích tham khảo (hoặc VO2max) ở bước 1 để App gợi ý thời gian phù hợp với thể lực. Hiện mục tiêu mặc định được ước theo pace đường bằng 8:00/km.',
+    hrOnly: 'VO2max hiện chỉ được ước từ nhịp tim (độ chính xác thấp), nên App không dùng để gợi ý thời gian. Hãy nhập thành tích tham khảo hoặc VO2max ở bước 1.',
+    badRef: 'Thành tích tham khảo chưa hợp lệ (xem dòng kiểm tra ở bước 1), nên chưa có thời gian gợi ý.',
     title: 'Kế hoạch cải thiện', computing: 'Đang tính kế hoạch cải thiện…',
     intro: (p) => `Mục tiêu ${p.t} nhanh hơn thời gian gợi ý ${p.pred} khoảng ${p.gap} (${p.gapPct}). Bảng dưới cho biết mỗi yếu tố rút ngắn được bao nhiêu, tính bằng cùng mô hình, áp dụng lần lượt:`,
     lever: 'Yếu tố', saved: 'Rút ngắn', after: 'Thời gian sau đó', kind: 'Loại',
@@ -61,12 +63,14 @@ const T = {
     step2: 'Recommended finish time',
     rec: (p) => `With your current fitness, this course suits a finish of about <b class="big">${p.sec}</b> <span class="range">(range ${p.lo}–${p.hi})</span>.`,
     basis: (p) => `Based on VO2max ${p.vo2} (${p.src}), the course ${p.km} km / +${p.up} m, stop style ${p.stop}.`,
-    src: { given: 'your input', race: 'from your recent race', hr: 'estimated from max / resting HR, rough' },
+    src: { given: 'your input', trail: 'from your trail race, calibrated with the model', race: 'from your road race (Daniels VDOT)', hr: 'estimated from max / resting HR, rough' },
     use: (t) => `Use ${t} as target`, using: 'The target uses the recommended time.',
     faster: (p) => `Your ${p.t} target is ${p.g} faster than recommended: see the improvement plan below.`,
     slower: (p) => `Your ${p.t} target is ${p.g} slower than recommended: a safe target with margin.`,
     close: (p) => `Your ${p.t} target matches your current fitness.`,
-    none: 'Enter a VO2max or a recent race in step 1 for a finish time that fits your fitness. For now the default target is estimated from an 8:00/km flat pace.',
+    none: 'Enter a reference race (or a VO2max) in step 1 for a finish time that fits your fitness. For now the default target is estimated from an 8:00/km flat pace.',
+    hrOnly: 'VO2max is only estimated from heart rate (low accuracy), so it is not used for a recommendation. Enter a reference race or a VO2max in step 1.',
+    badRef: 'The reference race is not valid yet (see the check line in step 1), so there is no recommendation.',
     title: 'Improvement plan', computing: 'Computing the improvement plan…',
     intro: (p) => `Your ${p.t} target is ${p.gap} (${p.gapPct}) faster than the recommended ${p.pred}. The table shows what each factor is worth, computed with the same model and applied in turn:`,
     lever: 'Factor', saved: 'Saves', after: 'Time after', kind: 'Type',
@@ -109,7 +113,10 @@ const T = {
 /** Step 2: the recommended finish time, and how the target compares. */
 export function renderRecommend(el, { lang, rec, runner, analysis, stopProfile, targetSec, targetAuto }) {
   const L = T[lang] || T.vi;
-  if (!rec) { el.innerHTML = `<h3 class="st-step"><span class="step">2</span>${L.step2}</h3><p class="hint">${L.none}</p>`; return; }
+  if (!rec) {
+    const why = runner && runner.recentError ? L.badRef : runner && runner.vo2Source === 'hr' ? L.hrOnly : L.none;
+    el.innerHTML = `<h3 class="st-step"><span class="step">2</span>${L.step2}</h3><p class="hint">${why}</p>`; return;
+  }
   const sec = fmtDuration(rec.sec), use = fmtDuration(roundUp5(rec.sec));
   const g = (targetSec - rec.sec) / rec.sec;
   const cmp = targetAuto ? L.using

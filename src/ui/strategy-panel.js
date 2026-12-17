@@ -4,6 +4,7 @@ import {
   projectFromCheckpoint, elapsedFromClock, predictFinish,
 } from '../core/strategy.js';
 import { improvementPlan } from '../core/improve.js';
+import { parseRaceTime, checkReference, RACE_PRESETS } from '../core/reference.js';
 import { resolveRunner } from '../core/physiology.js';
 import { renderRecommend, renderImprove, roundUp5 } from './improve-view.js';
 import { guessUtcOffset } from '../core/daylight.js';
@@ -22,17 +23,20 @@ const KIND_LABELS = {
   vi: { overview: 'Tổng quan', feasibility: 'Lưu ý', pacing: 'Phân phối sức', climb: 'Leo dốc', descent: 'Xuống dốc', logistics: 'Tiếp tế', course: 'Cung đường', nutrition: 'Dinh dưỡng', training: 'Tập luyện' },
   en: { overview: 'Overview', feasibility: 'Warning', pacing: 'Pacing', climb: 'Climb', descent: 'Descent', logistics: 'Aid', course: 'Course', nutrition: 'Nutrition', training: 'Training' },
 };
-const RUNNER_FIELDS = ['rnWeight', 'rnPack', 'rnSex', 'rnAge', 'rnHrRest', 'rnHrMax', 'rnVo2', 'rnRecent', 'rnCap', 'rnCapVal'];
+const RUNNER_FIELDS = ['rnWeight', 'rnPack', 'rnSex', 'rnAge', 'rnHrRest', 'rnHrMax', 'rnVo2', 'rnRefType', 'rnRefDist', 'rnRefKm', 'rnRefDplus', 'rnRefTime', 'rnCap', 'rnCapVal'];
 const RUNNER_KEY = 'gca.runner.v1';
 const ZONE_COLORS = ['#7d8a80', '#2fbf3a', '#d7f23a', '#ff8a12', '#ff4d4d'];
 
-/** "21.1 1:50", "10k 48:00", "HM 1:50", "M 3:55" → {km, sec} */
+/**
+ * Old free-text format ("21.1 1:50", "10k 48:00", "HM 1:50", "M 3:55") → structured reference, with the
+ * distance-aware time parser. Kept to migrate saved profiles and for compatibility.
+ */
 export function parseRecent(text) {
   const m = String(text || '').trim().toLowerCase().replace(',', '.').match(/^(hm|half|m|marathon|fm|\d+(?:\.\d+)?)\s*(?:k|km)?\s+(.+)$/);
   if (!m) return null;
   const km = /^(hm|half)$/.test(m[1]) ? 21.0975 : /^(m|marathon|fm)$/.test(m[1]) ? 42.195 : +m[1];
-  const sec = parseDuration(m[2]);
-  return km > 0 && sec > 0 ? { km, sec } : null;
+  const sec = parseRaceTime(m[2], km, 'road');
+  return km > 0 && sec > 0 ? { type: 'road', km, sec } : null;
 }
 
 const FIELDS = ['stTarget', 'stStart', 'stStopProfile', 'stLimit', 'stFatigue', 'stClimb', 'stDate', 'stTz', 'stTech', 'stCarbs', 'stFluid', 'stLang'];
@@ -85,6 +89,7 @@ export class StrategyPanel {
     document.addEventListener('scroll', () => { this.exTip.hidden = true; }, { passive: true });
     RUNNER_FIELDS.forEach(id => $(id).addEventListener('input', () => {
       $('rnCapValWrap').hidden = $('rnCap').value !== 'custom';
+      this.#syncRefFields();
       this.#saveRunner(); this.update();
     }));
     $('stExportBtn').addEventListener('click', () => this.exportAs($('stExportFmt').value));
@@ -149,17 +154,76 @@ export class StrategyPanel {
 
   #runner() {
     const n = (id) => ($(id).value === '' ? null : +$(id).value);
-    const r = { weightKg: n('rnWeight'), packKg: n('rnPack') ?? 0, sex: $('rnSex').value || null, age: n('rnAge'), hrRest: n('rnHrRest'), hrMax: n('rnHrMax'), vo2max: n('rnVo2'), recent: parseRecent($('rnRecent').value) };
+    const r = { weightKg: n('rnWeight'), packKg: n('rnPack') ?? 0, sex: $('rnSex').value || null, age: n('rnAge'), hrRest: n('rnHrRest'), hrMax: n('rnHrMax'), vo2max: n('rnVo2'), recent: this.#reference() };
     return r.weightKg || r.age || r.hrRest || r.hrMax || r.vo2max || r.recent ? r : null;
+  }
+
+  /** Structured reference race from the form: { type, km, dplus, sec } or null. */
+  #reference() {
+    const type = $('rnRefType').value;
+    if (!type) return null;
+    const km = type === 'trail' || $('rnRefDist').value === 'custom' ? +$('rnRefKm').value : +$('rnRefDist').value;
+    const dplus = type === 'trail' ? +$('rnRefDplus').value || 0 : 0;
+    const sec = parseRaceTime($('rnRefTime').value, km, type);
+    return { type, km, dplus, sec: Number.isFinite(sec) ? sec : NaN, text: $('rnRefTime').value };
+  }
+
+  /** Show only the fields the chosen race type needs, and the right time placeholder. */
+  #syncRefFields() {
+    const type = $('rnRefType').value, custom = $('rnRefDist').value === 'custom';
+    $('rnRefDistWrap').hidden = type !== 'road';
+    $('rnRefKmWrap').hidden = !(type === 'trail' || (type === 'road' && custom));
+    $('rnRefDplusWrap').hidden = type !== 'trail';
+    $('rnRefTime').disabled = !type;
+    const km = type === 'trail' || custom ? +$('rnRefKm').value : +$('rnRefDist').value;
+    $('rnRefTime').placeholder = type === 'trail' ? '4:30:00' : km && km < 21 ? '0:48:00' : km >= 42 ? '3:55:00' : '1:50:00';
+  }
+
+  /** Live confirmation of the reference race, or what is wrong with it. */
+  #renderRefOut(runner) {
+    const out = $('rnRefOut'), en = $('stLang').value === 'en', ref = this.#reference();
+    if (!ref || (!ref.text && !ref.km)) { out.innerHTML = ''; out.className = 'ref-out'; return; }
+    if (!$('rnRefTime').value.trim()) { out.innerHTML = en ? 'Enter the finish time, e.g. 0:48:00 or 48:00 for a 10 km.' : 'Nhập thời gian về đích, ví dụ 0:48:00 hoặc 48:00 cho 10 km.'; out.className = 'ref-out'; return; }
+    const c = checkReference(ref);
+    const msg = {
+      distance: en ? 'Enter the race distance.' : 'Nhập cự ly của giải.',
+      time: en ? 'Time not readable: use h:mm:ss, e.g. 1:50:00 (or 48:00 for minutes:seconds).' : 'Không đọc được thời gian: nhập dạng h:mm:ss, ví dụ 1:50:00 (hoặc 48:00 cho phút:giây).',
+      dplus: en ? 'Enter the race D+.' : 'Nhập tổng leo D+ của giải.',
+      pace: (p) => (en ? `Pace ${fmtPace(p)}/km is not realistic for this distance: check the time.` : `Pace ${fmtPace(p)}/km không hợp lý với cự ly này: kiểm tra lại thời gian.`),
+      range: en ? 'This result gives a VO2max outside 20–85: check distance, D+ and time.' : 'Kết quả này cho VO2max ngoài khoảng 20–85: kiểm tra lại cự ly, D+ và thời gian.',
+    };
+    runner = runner || this.recRunner;
+    const err = !c.ok ? c.error : runner ? runner.recentError : 'range';
+    if (err) {
+      out.className = 'ref-out bad';
+      out.textContent = typeof msg[err] === 'function' ? msg[err](c.paceSec || ref.sec / ref.km) : msg[err];
+      return;
+    }
+    const v = runner && runner.vo2max && (runner.vo2Source === 'race' || runner.vo2Source === 'trail') ? runner.vo2max : null;
+    const how = ref.type === 'trail' ? (en ? 'calibrated with this model on a course of the same km and D+' : 'hiệu chỉnh bằng mô hình của App trên cung đường cùng km và D+') : 'Daniels VDOT';
+    out.className = 'ref-out good';
+    out.innerHTML = `✓ ${ref.km.toFixed(ref.km % 1 ? 1 : 0)} km${ref.type === 'trail' ? ` · +${Math.round(ref.dplus)} m` : ''} · ${fmtDuration(ref.sec, true)} · ${fmtPace(ref.sec / ref.km)}/km`
+      + (v ? ` → <b>VO2max ${v.toFixed(1)}</b> <span class="hint">(${how})</span>` : (runner && runner.vo2Source === 'given' ? (en ? ' (not used: your VO2max entry takes priority)' : ' (chưa dùng: VO2max bạn nhập được ưu tiên)') : ''));
   }
 
   #loadRunner() {
     try {
       const v = JSON.parse(localStorage.getItem(RUNNER_KEY) || 'null');
       if (v) RUNNER_FIELDS.forEach(id => { if (v[id] != null) $(id).value = v[id]; });
+      if (v && v.rnRecent && !v.rnRefType) {           // migrate the old free-text field
+        const old = parseRecent(v.rnRecent);
+        if (old) {
+          $('rnRefType').value = 'road';
+          const preset = RACE_PRESETS.find(p => Math.abs(p.km - old.km) < 0.15);
+          $('rnRefDist').value = preset ? String(preset.km) : 'custom';
+          if (!preset) $('rnRefKm').value = old.km;
+          $('rnRefTime').value = fmtDuration(old.sec, true);
+        }
+      }
       if (v && Object.values(v).some(x => x !== '' && x != null)) $('rnBox').open = true;
     } catch { /* storage unavailable */ }
     $('rnCapValWrap').hidden = $('rnCap').value !== 'custom';
+    this.#syncRefFields();
   }
 
   #saveRunner() {
@@ -183,10 +247,11 @@ export class StrategyPanel {
   }
 
   #renderRunnerInfo() {
+    this.#renderRefOut(this.plan.physio && this.plan.physio.runner);
     const ph = this.plan.physio, en = this.plan.options.lang === 'en', box = $('rnInfo');
     if (!ph) { box.innerHTML = en ? 'Enter at least weight, resting HR + age, VO2max or a recent race.' : 'Nhập ít nhất cân nặng, HR nghỉ + tuổi, VO2max hoặc một thành tích gần đây.'; return; }
     const r = ph.runner, parts = [];
-    const src = { given: en ? 'entered' : 'bạn nhập', age: en ? '208 − 0.7 × age' : '208 − 0.7 × tuổi', 'age-f': en ? '206 − 0.88 × age, women' : '206 − 0.88 × tuổi, nữ', race: en ? 'from your race (Daniels VDOT)' : 'từ thành tích (Daniels VDOT)', hr: en ? '15.3 × HRmax / HRrest, rough' : '15.3 × HRmax / HRnghỉ, ước lượng thô' };
+    const src = { given: en ? 'entered' : 'bạn nhập', age: en ? '208 − 0.7 × age' : '208 − 0.7 × tuổi', 'age-f': en ? '206 − 0.88 × age, women' : '206 − 0.88 × tuổi, nữ', race: en ? 'from your road race (Daniels VDOT)' : 'từ thành tích đường nhựa (Daniels VDOT)', trail: en ? 'from your trail race, calibrated with the model' : 'từ thành tích trail, hiệu chỉnh bằng mô hình', hr: en ? '15.3 × HRmax / HRrest, rough' : '15.3 × HRmax / HRnghỉ, ước lượng thô' };
     if (r.hrMax) parts.push(`HR max ${r.hrMax} (${src[r.hrMaxSource]})`);
     if (r.vo2max) parts.push(`VO2max ${r.vo2max.toFixed(1)} (${src[r.vo2Source]})`);
     if (!r.hasHR) parts.push(en ? 'add resting HR and max HR (or age) for heart-rate estimates' : 'thêm HR nghỉ và HR max (hoặc tuổi) để ước tính nhịp tim');
@@ -200,7 +265,9 @@ export class StrategyPanel {
   /** Step 2: finish time the runner's fitness supports (with a range), cached by its inputs. */
   #recommend(o) {
     const runner = resolveRunner(o.runner);
-    if (!runner || !runner.hasFitness) return (this.rec = null);
+    this.recRunner = runner;
+    // recommend only from a measured basis: your VO2max or a valid reference race (not the HR-only estimate)
+    if (!runner || !runner.hasFitness || runner.vo2Source === 'hr') return (this.rec = null);
     const base = { ...o, targetSec: null, legTimes: {}, hrCap: null, weather: null, date: null };
     const key = JSON.stringify([base, this.analysis.totalKm, this.analysis.ascent]);
     if (key === this.recKey) return this.rec;
@@ -218,7 +285,7 @@ export class StrategyPanel {
       $('stTarget').value = fmtDuration(roundUp5(rec.sec));
       o = this.options();
     }
-    renderRecommend($('stRecommend'), { lang: o.lang, rec, runner: rec && rec.runner, analysis: this.analysis, stopProfile: o.stopProfile, targetSec: o.targetSec, targetAuto: this.targetAuto });
+    renderRecommend($('stRecommend'), { lang: o.lang, rec, runner: rec ? rec.runner : this.recRunner, analysis: this.analysis, stopProfile: o.stopProfile, targetSec: o.targetSec, targetAuto: this.targetAuto });
     this.#scheduleImprove(o, rec);
     if (!(o.targetSec > 0)) { $('stTarget').setCustomValidity('9:00, 9h30, sub 10'); return; }
     $('stTarget').setCustomValidity('');
