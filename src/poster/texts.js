@@ -27,6 +27,44 @@ export const LABELS = {
 
 export const labelsFor = (lang) => LABELS[lang] || LABELS.vi;
 
+/** Strategy row wording (poster with a race plan). */
+export const PLAN_LABELS = {
+  vi: {
+    pill: (t) => `KẾ HOẠCH SUB ${t}`,
+    ctxPrev: (gap, cp) => (gap < 0.15 ? `ngay sau ${cp}` : `${gap.toFixed(1)} km sau ${cp}`),
+    ctxStart: (gap) => (gap < 0.15 ? 'ngay sau xuất phát' : `${gap.toFixed(1)} km sau xuất phát`),
+    arrive: { climb: 'ĐẾN CHÂN DỐC', descent: 'ĐẾN ĐỈNH DỐC' },
+    time: { climb: 'THỜI GIAN LEO', descent: 'THỜI GIAN ĐỔ DỐC' },
+    rate: 'TỐC ĐỘ LEO', pace: 'PACE', hr: 'HR DỰ KIẾN', how: 'CÁCH ĐI',
+    modes: { run: 'CHẠY', mixed: 'CHẠY + ĐI BỘ', hike: 'ĐI BỘ DỐC', down: 'CHẠY XUỐNG', steepDown: 'XUỐNG GẮT' },
+    tips: {
+      hike: 'Đi bộ chống gậy, bước ngắn', mixed: 'Chạy chậm, đi bộ ở đoạn gắt', run: 'Chạy nhẹ, giữ nhịp thở',
+      down: 'Thả lỏng, bước ngắn', steepDown: 'Bước ngắn, nhìn trước 3–4 m',
+      gel: (n) => `nạp ${n} gel ở chân dốc`, cap: (c) => `giữ HR ≤ ${c}`, hr: (h) => `HR ~${h}`,
+      dark: 'bật đèn đầu', heat: 'trời nóng: uống thêm', cp: (n) => `${n} giữa dốc`,
+    },
+    top: 'ĐỈNH',
+  },
+  en: {
+    pill: (t) => `RACE PLAN SUB ${t}`,
+    ctxPrev: (gap, cp) => (gap < 0.15 ? `right after ${cp}` : `${gap.toFixed(1)} km after ${cp}`),
+    ctxStart: (gap) => (gap < 0.15 ? 'right after the start' : `${gap.toFixed(1)} km after the start`),
+    arrive: { climb: 'AT THE FOOT', descent: 'AT THE TOP' },
+    time: { climb: 'CLIMB TIME', descent: 'DESCENT TIME' },
+    rate: 'CLIMB RATE', pace: 'PACE', hr: 'EST. HR', how: 'HOW',
+    modes: { run: 'RUN', mixed: 'RUN + HIKE', hike: 'POWER HIKE', down: 'DESCEND', steepDown: 'STEEP DESCENT' },
+    tips: {
+      hike: 'Power-hike with poles, short steps', mixed: 'Run easy, hike the steep bits', run: 'Run easy, steady breathing',
+      down: 'Stay loose, short steps', steepDown: 'Short steps, look 3–4 m ahead',
+      gel: (n) => `${n} gel at the foot`, cap: (c) => `keep HR ≤ ${c}`, hr: (h) => `HR ~${h}`,
+      dark: 'headlamp on', heat: 'hot: drink more', cp: (n) => `${n} mid-climb`,
+    },
+    top: 'TOP',
+  },
+};
+export const planLabelsFor = (lang) => PLAN_LABELS[lang] || PLAN_LABELS.vi;
+
+
 function title(L, analysis, seg) {
   const name = (analysis.name || 'GPX').toUpperCase();
   if (seg.type === 'descent') return L.titleDown(seg.rank || 1, name);

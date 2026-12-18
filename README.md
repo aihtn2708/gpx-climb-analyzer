@@ -87,6 +87,7 @@ Arrows are the real `import` statements, from importer to imported module. `inde
 | `strategy.js` | SUB target → grade-adjusted race plan + advice (see [Race strategy](#race-strategy-sub-target)) | `planRace`, `adviseRace`, `projectFromCheckpoint`, `parseDuration`, `fmtPace`, `fmtClock` |
 | `daylight.js` | Sunrise / sunset / civil twilight (NOAA equations) and the dark parts of a plan | `sunTimes`, `darkSections`, `guessUtcOffset` |
 | `reference.js` | Reference race → VO2max: distance-aware time parsing, plausibility checks, road VDOT, trail calibration on a synthetic course | `parseRaceTime`, `checkReference`, `vo2FromReference`, `syntheticCourse` |
+| `climb-plan.js` | The plan for one segment (arrival, climb time, rate, mode, HR, gels, clock ticks), for the poster | `climbStrategy` |
 | `improve.js` | Target faster than the fitness estimate → value of each lever, VO2max still needed, feasibility, phased training plan | `improvementPlan`, `trainingPhases`, `weeksUntil` |
 | `physiology.js` | Runner profile → %VO2 reserve and estimated HR per section, zones, energy, fitness-based finish, HR cap | `resolveRunner`, `physiologyForPlan`, `sustainableIntensity`, `danielsVdot` |
 | `weather.js` | Weather at each station's planned time from Open-Meteo (forecast, recorded or last year) | `fetchLegWeather`, `weatherSource`, `weatherSummary` |
@@ -337,6 +338,14 @@ How it works, per 100 m section of the plan:
 5. **HR cap (optional).** Choose *Tự động* (what you can hold for the target + 8% HRR, about the top of Z3) or a number. Any section whose estimated HR would go over the cap is given the time it takes *at* the cap. The time lost is made up on the remaining sections so the finish stays on target. If the cap can't be held at that target, the plan says so, ignores the cap, and points to the fitness estimate.
 
 **Deploys and browser cache.** The Pages workflow stamps every JS/CSS URL with the commit (`?v=abc1234`), so a browser never mixes files from two deploys. Optional page parts (poster, strategy, science) are started in a guarded way after the GPX handlers, so they can never stop a file from loading, and if the app fails to start the page asks for a reload instead of doing nothing.
+
+**Strategy on the poster.** With a race plan, the poster of the highlighted climb gets a strategy row (option *Chiến thuật*, on by default):
+- the plan pill (`KẾ HOẠCH SUB 9:10`) and where the climb starts (`2.7 km sau xuất phát`, `0.8 km sau CP C2`);
+- four figures: arrival at the foot, climb time, climb rate (m/h), and estimated HR (or the movement type when there is no runner profile);
+- one line of tactics from the plan: power-hike with poles / run, gels at the foot, `HR ≤ cap`, headlamp, heat, a CP mid-climb;
+- clock ticks under the profile every 5 / 10 / 20 min, with arrival and top times in the accent colour.
+
+The **🖼 Poster** button on each row of the strategy climbs table puts that climb on the poster. The strategy export menu adds *Poster dốc đang chọn + chiến thuật (PNG)* and *Poster 3 dốc chính + chiến thuật (in / PDF)*, a printable page with the three hardest climbs (4:5), one per A4 page. The data comes from `climbStrategy(analysis, plan, segment)` in `src/core/climb-plan.js`, which works for any segment, including custom km ranges.
 
 **Poster panel** is an expandable section, collapsed by default since the strategy is the main part: click its heading to expand or collapse it. The choice is remembered in the browser.
 

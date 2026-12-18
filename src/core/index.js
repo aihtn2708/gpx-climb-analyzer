@@ -19,6 +19,7 @@ export {
 } from './physiology.js';
 export { fetchLegWeather, weatherSource, weatherSummary } from './weather.js';
 export { parseRaceTime, checkReference, vo2FromReference, syntheticCourse, RACE_PRESETS, PACE_LIMITS, VO2_LIMITS } from './reference.js';
+export { climbStrategy } from './climb-plan.js';
 export { improvementPlan, trainingPhases, weeksUntil, vo2GainRate, VO2_GAIN_PER_4W, VO2_GAIN_CAP, GAP_THRESHOLD, DURABILITY_GAIN, DESCENT_GAIN } from './improve.js';
 export { planRecord, exportPlan, toJSON, toCSV, toMarkdown, toGPX, toHTML, planFileStem, EXPORT_FORMATS } from './plan-export.js';
 export { toRaceCardHTML, profileSVG, CARD_SIZES } from './race-card.js';

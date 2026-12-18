@@ -67,6 +67,8 @@ export class StrategyPanel {
     $('stTarget').addEventListener('input', () => { this.targetAuto = false; });
     FIELDS.forEach(id => $(id).addEventListener('input', () => this.update()));
     $('strategyPanel').addEventListener('click', (e) => {
+      const pc = e.target.closest && e.target.closest('[data-poster-climb]');
+      if (pc && this.onPickClimb) { this.onPickClimb(+pc.dataset.posterClimb); return; }
       const b = e.target.closest && e.target.closest('[data-use-target]');
       if (!b) return;
       $('stTarget').value = fmtDuration(+b.dataset.useTarget);
@@ -309,6 +311,7 @@ export class StrategyPanel {
     this.#renderRaceDayStations();
     this.#renderRaceDay();
     this.#drawChart();
+    if (this.onPlan) this.onPlan(this.plan, { gelCarbs: +$('stGel').value || 25 });
   }
 
   /** Re-render the leg table without losing the field being edited. */
@@ -410,10 +413,12 @@ export class StrategyPanel {
       : ['#', 'Km', 'Leo', 'Dốc TB', 'Thời gian', 'Tốc độ leo', 'Cách đi', 'Bắt đầu'];
     const hasHr = this.plan.climbs.some(c => c.hr);
     if (hasHr) head.push(en ? 'HR avg / max' : 'HR TB / max');
+    head.push('');
     const rows = this.plan.climbs.map(c => `<tr>
       <td>${c.rank}</td><td>${c.startKm.toFixed(1)}–${c.endKm.toFixed(1)}</td><td>+${Math.round(c.gain)} m</td>
       <td>${Math.abs(c.avgGrade).toFixed(1)}%</td><td>${fmtDuration(c.sec)}</td><td>${Math.round(c.vam)} m/h</td>
-      <td><span class="gbar" style="background:${MODE_COLORS[c.mode]}"></span>${lab[c.mode]}</td><td>${c.arriveClock}</td>${hasHr ? `<td>${c.hr ? `${c.hr.avg} / ${c.hr.max}` : ''}</td>` : ''}</tr>`).join('');
+      <td><span class="gbar" style="background:${MODE_COLORS[c.mode]}"></span>${lab[c.mode]}</td><td>${c.arriveClock}</td>${hasHr ? `<td>${c.hr ? `${c.hr.avg} / ${c.hr.max}` : ''}</td>` : ''}
+      <td><button type="button" class="btn small ghost" data-poster-climb="${c.startKm}" title="${en ? 'Show this climb on the poster, with its plan' : 'Đưa dốc này lên poster, kèm chiến thuật'}">🖼 Poster</button></td></tr>`).join('');
     $('stClimbs').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
   }
 
@@ -605,6 +610,7 @@ export class StrategyPanel {
   exportAs(fmt) {
     if (!this.plan) return;
     if (fmt === 'band') { this.printBand(); return; }
+    if (fmt === 'poster' || fmt === 'posters') { if (this.onPosterExport) this.onPosterExport(fmt, this.record()); return; }
     const rec = this.record();
     if (fmt === 'pdf' || fmt.startsWith('card-')) {
       const html = fmt === 'pdf'

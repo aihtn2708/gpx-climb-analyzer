@@ -263,3 +263,7 @@ fieldset.ref-set legend { font: 700 14px var(--cond); padding: 0 6px; }
 .ref-out { grid-column: 1 / -1; font-size: 13px; min-height: 18px; }
 .ref-out.good { color: #2fbf3a; } .ref-out.bad { color: #ff8a12; }
 .ref-out .hint { color: var(--muted); }
+
+.check.disabled { opacity: 0.45; }
+.btn.ghost { background: transparent; border: 1px solid var(--line); }
+.btn.ghost:hover { border-color: var(--accent); color: var(--accent); }

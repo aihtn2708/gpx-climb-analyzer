@@ -4,7 +4,7 @@
  */
 import { GRADE_CLASSES, gradeBins } from '../core/grades.js';
 import { steepestWindow } from '../core/stats.js';
-import { labelsFor } from './texts.js';
+import { labelsFor, planLabelsFor } from './texts.js';
 import { font, setSpacing, fitFont, wrap, prng, grainPattern } from './canvas.js';
 
 export const POSTER_DEFAULTS = Object.freeze({
@@ -18,6 +18,8 @@ export const POSTER_DEFAULTS = Object.freeze({
   grain: true,
   classes: GRADE_CLASSES,
   title: '', heading: '', subtitle: '',
+  plan: null,          // climbStrategy() result: adds the strategy row and clock ticks
+  showPlan: true,
 });
 
 const autoWindow = (lengthKm) => (lengthKm >= 1.5 ? 1000 : lengthKm >= 0.7 ? 500 : 100);
@@ -150,6 +152,85 @@ function drawMiniMap(ctx, lay, profile, seg, accent) {
   ctx.restore();
 }
 
+/** Strategy row: plan pill + context, four plan figures, one line of tactics. */
+function drawPlanBand(ctx, lay, seg, plan, o) {
+  const { u, top, X0, X1 } = lay;
+  const P = planLabelsFor(o.lang), k = plan.kind;
+  // pill
+  const pill = P.pill(plan.target);
+  ctx.font = font(700, 19 * u); setSpacing(ctx, 1.6 * u);
+  const pw = ctx.measureText(pill).width + 26 * u, py = top + 452 * u, ph = 32 * u;
+  ctx.fillStyle = o.accent;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X0, py, pw, ph, 16 * u) : ctx.rect(X0, py, pw, ph); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillText(pill, X0 + 13 * u, py + ph / 2 + 1 * u);
+  // context
+  const ctxText = plan.prevCp ? P.ctxPrev(plan.prevCp.gapKm, plan.prevCp.name) : P.ctxStart(seg.startKm);
+  ctx.font = font(600, 20 * u); setSpacing(ctx, 0.6 * u); ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.fillText(ctxText, X0 + pw + 16 * u, py + ph / 2 + 1 * u);
+  ctx.textBaseline = 'alphabetic';
+  // four figures
+  const fig = [
+    [plan.arriveClock, '', P.arrive[k]],
+    [fmtHM(plan.movingSec), '', P.time[k]],
+    k === 'climb' && plan.vam ? [String(Math.round(plan.vam)), 'M/H', P.rate] : [fmtMS(plan.paceSec), '/KM', P.pace],
+    plan.hrAvg ? [String(plan.hrAvg), 'BPM', P.hr] : [P.modes[plan.mode] || plan.mode, '', P.how],
+  ];
+  const cols = [0, 213, 425, 638], y = top + 540 * u;
+  fig.forEach(([v, unit, label], i) => {
+    const x = X0 + cols[i] * u;
+    setSpacing(ctx, 0); ctx.fillStyle = '#fff';
+    fitFont(ctx, v, 700, 46 * u, 200 * u); ctx.fillText(v, x, y);
+    const w = ctx.measureText(v).width;
+    if (unit) { ctx.font = font(600, 17 * u); ctx.fillText(unit, x + w + 5 * u, y); }
+    ctx.fillStyle = o.accent; setSpacing(ctx, 1.4 * u); ctx.font = font(600, 17 * u);
+    ctx.fillText(label, x, y + 30 * u);
+  });
+  // tactics line
+  const T = P.tips, tips = [T[plan.mode] || T.hike];
+  if (k === 'climb' && plan.movingSec >= 20 * 60 && plan.gels >= 0.5) tips.push(T.gel(Math.max(1, Math.round(plan.gels))));
+  if (plan.capBpm) tips.push(T.cap(plan.capBpm)); else if (plan.hrAvg && fig[3][2] !== P.hr) tips.push(T.hr(plan.hrAvg));
+  if (plan.dark) tips.push(T.dark);
+  if (plan.weather && plan.weather.apparentC >= 26) tips.push(T.heat);
+  plan.insideCps.forEach(n => tips.push(T.cp(n)));
+  const line = tips.filter(Boolean).join(' · ');
+  setSpacing(ctx, 0.3 * u); ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  fitFont(ctx, line, 600, 22 * u, X1 - X0);
+  ctx.fillText(line, X0, top + 608 * u);
+  setSpacing(ctx, 0);
+}
+
+/** Clock ticks under the profile: where the plan puts you every few minutes; arrival and top in accent. */
+function drawTicks(ctx, lay, sc, analysis, seg, plan, accent) {
+  const { u } = lay, step = analysis.profile.step;
+  const xKm = (km) => sc.xOf(Math.round(km * 1000 / step));
+  const y = sc.baseY;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const marks = [{ km: seg.startKm, clock: plan.arriveClock, strong: true }, ...plan.ticks, { km: seg.endKm, clock: plan.topClock, strong: true }];
+  const placed = [];
+  for (const m of marks) {
+    const x = xKm(m.km);
+    ctx.strokeStyle = m.strong ? accent : 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = (m.strong ? 2.4 : 1.6) * u;
+    ctx.beginPath(); ctx.moveTo(x, y - 10 * u); ctx.lineTo(x, y + 6 * u); ctx.stroke();
+    placed.push({ x, m });
+  }
+  // labels: strong ones first, then the rest where there is room
+  const order = placed.filter(p => p.m.strong).concat(placed.filter(p => !p.m.strong));
+  const taken = [];
+  for (const p of order) {
+    const half = (p.m.strong ? 34 : 28) * u;
+    if (taken.some(([a, b]) => p.x + half > a && p.x - half < b)) continue;
+    taken.push([p.x - half, p.x + half]);
+    ctx.fillStyle = p.m.strong ? accent : 'rgba(255,255,255,0.8)';
+    ctx.font = font(p.m.strong ? 700 : 600, (p.m.strong ? 19 : 16) * u);
+    ctx.fillText(p.m.clock, p.x, y + 24 * u);
+  }
+}
+
+const fmtHM = (sec) => { const m = Math.round(sec / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const fmtMS = (sec) => { const s = Math.round(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
 /** Scales for the profile chart: shows the segment plus a little context either side. */
 function profileScales(lay, seg, profile, H) {
   const { u, top, X0, X1 } = lay;
@@ -158,7 +239,7 @@ function profileScales(lay, seg, profile, H) {
   const padN = Math.round(Math.max(60, 0.035 * lenM) / profile.step);
   const p0 = Math.max(0, seg.i0 - padN), p1 = Math.min(e.length - 1, seg.i1 + padN);
   const baseY = H - 112 * u;
-  const plotTop = top + 560 * u;
+  const plotTop = top + (lay.planBand ? 650 : 560) * u;
   let eMin = Infinity, eMax = -Infinity;
   for (let i = p0; i <= p1; i++) { if (e[i] < eMin) eMin = e[i]; if (e[i] > eMax) eMax = e[i]; }
   const range = Math.max(eMax - eMin, 20);
@@ -234,7 +315,7 @@ function drawBracket(ctx, lay, sc, e, win, accent) {
   const bx0 = sc.xOf(win.i0), bx1 = sc.xOf(win.i1);
   let peakY = Infinity;
   for (let i = win.i0; i <= win.i1; i++) peakY = Math.min(peakY, sc.yOf(e[i]));
-  const by = Math.max(top + 470 * u, peakY - 82 * u);
+  const by = Math.max(top + (lay.planBand ? 660 : 470) * u, peakY - 82 * u);
   ctx.strokeStyle = accent;
   ctx.lineWidth = 2.6 * u;
   ctx.beginPath();
@@ -270,7 +351,7 @@ function drawLabels(ctx, lay, sc, e, seg, win, bracketY) {
 
   // km labels under the baseline
   ctx.font = font(600, 25 * u);
-  const ky = sc.baseY + 44 * u;
+  const ky = sc.baseY + (lay.planBand ? 54 : 44) * u;
   const xs = xOf(seg.i0), xe = xOf(seg.i1);
   ctx.textAlign = 'center';
   ctx.fillText(seg.startKm.toFixed(2), xs, ky);
@@ -304,6 +385,7 @@ export function renderPoster(canvas, analysis, seg, options = {}) {
     top: Math.max(0, (H - W) * 0.25),   // push content down on tall formats
     X0: 75 * u, X1: 925 * u,
     sign: seg.type === 'descent' ? -1 : 1,
+    planBand: !!(o.showPlan && o.plan),
   };
 
   drawBackground(ctx, W, H, o);
@@ -311,6 +393,7 @@ export function renderPoster(canvas, analysis, seg, options = {}) {
   drawHeader(ctx, lay, o);
   drawStats(ctx, lay, seg, profile, o);
   if (o.showMap) drawMiniMap(ctx, lay, profile, seg, o.accent);
+  if (lay.planBand) drawPlanBand(ctx, lay, seg, o.plan, o);
 
   const sc = profileScales(lay, seg, profile, H);
   drawLeadIn(ctx, lay, sc, e, o.accent);
@@ -321,5 +404,6 @@ export function renderPoster(canvas, analysis, seg, options = {}) {
   const win = steepestWindow(profile, e, seg.i0, seg.i1, Math.min(winM, sc.lenM), lay.sign);
   const bracketY = drawBracket(ctx, lay, sc, e, win, o.accent);
   drawLabels(ctx, lay, sc, e, seg, win, bracketY);
+  if (lay.planBand) drawTicks(ctx, lay, sc, analysis, seg, o.plan, o.accent);
   return canvas;
 }

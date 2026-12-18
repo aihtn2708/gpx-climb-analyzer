@@ -1,9 +1,10 @@
 /** Poster editor: form fields ↔ live canvas preview ↔ PNG download. */
 import { renderPoster } from '../poster/render.js';
 import { defaultTexts } from '../poster/texts.js';
+import { climbStrategy } from '../core/climb-plan.js';
 import { $, downloadBlob, fileStem } from './dom.js';
 
-const STYLE_FIELDS = ['dim', 'size', 'windowM', 'accent', 'showMap'];
+const STYLE_FIELDS = ['dim', 'size', 'windowM', 'accent', 'showMap', 'posterPlan'];
 const TEXT_FIELDS = ['txtTitle', 'txtHeading', 'txtSubtitle'];
 
 export class PosterPanel {
@@ -17,6 +18,20 @@ export class PosterPanel {
     $('resetTextBtn').addEventListener('click', () => this.resetTexts());
     $('bgInput').addEventListener('change', e => e.target.files[0] && this.setBackground(e.target.files[0]));
     $('downloadBtn').addEventListener('click', () => this.download());
+  }
+
+  /** The race plan from the strategy panel (or null): adds the strategy row and clock ticks. */
+  setPlan(plan, opts = {}) {
+    this.plan = plan;
+    this.planOpts = opts;
+    const wrap = $('posterPlanWrap');
+    if (wrap) wrap.classList.toggle('disabled', !plan);
+    this.draw();
+  }
+
+  /** Strategy for a segment under the current plan, or null. */
+  strategyFor(seg) {
+    try { return this.plan ? climbStrategy(this.analysis, this.plan, seg, this.planOpts) : null; } catch { return null; }
   }
 
   /** Show a segment; texts are regenerated for each new segment. */
@@ -51,6 +66,8 @@ export class PosterPanel {
       accent: $('accent').value,
       windowM: $('windowM').value,
       showMap: $('showMap').checked,
+      showPlan: $('posterPlan') ? $('posterPlan').checked : false,
+      plan: this.seg ? this.strategyFor(this.seg) : null,
       title: $('txtTitle').value,
       heading: $('txtHeading').value,
       subtitle: $('txtSubtitle').value,
@@ -69,6 +86,20 @@ export class PosterPanel {
       } catch { /* fall back to system font */ }
       renderPoster(this.canvas, this.analysis, this.seg, this.options());
     });
+  }
+
+  /**
+   * Render a poster for any segment off-screen (for exports), with the panel's style, its texts
+   * regenerated for that segment, and the strategy row. Returns a canvas.
+   */
+  async renderFor(seg, extra = {}) {
+    try { await Promise.all(['700', '600'].map(w => document.fonts.load(`${w} 40px "Barlow Condensed"`))); } catch { /* system font */ }
+    const c = document.createElement('canvas');
+    const t = seg === this.seg
+      ? { title: $('txtTitle').value, heading: $('txtHeading').value, subtitle: $('txtSubtitle').value }
+      : defaultTexts(this.analysis, seg, $('lang').value);
+    renderPoster(c, this.analysis, seg, { ...this.options(), ...t, plan: this.strategyFor(seg), showPlan: true, ...extra });
+    return c;
   }
 
   download() {

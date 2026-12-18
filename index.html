@@ -107,6 +107,8 @@
                 <option value="csv">CSV</option>
                 <option value="html">HTML</option>
                 <option value="band">Pace band (in)</option>
+                <option value="poster">Poster dốc đang chọn + chiến thuật (PNG)</option>
+                <option value="posters">Poster 3 dốc chính + chiến thuật (in / PDF)</option>
               </select>
             </label>
             <button class="btn small primary" id="stExportBtn" type="button">Xuất</button>
@@ -278,6 +280,7 @@
               <div class="pair">
                 <label>Màu nhấn<input type="color" id="accent" value="#d7f23a"></label>
                 <label class="check"><input type="checkbox" id="showMap" checked> Bản đồ nhỏ</label>
+                <label class="check" id="posterPlanWrap" title="Cần có kế hoạch ở phần chiến thuật"><input type="checkbox" id="posterPlan" checked> Chiến thuật (giờ đến, thời gian leo, HR, gel)</label>
               </div>
             </fieldset>
             <button class="btn primary wide" id="downloadBtn" type="button">Tải PNG</button>
